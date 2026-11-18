@@ -1,0 +1,7 @@
+nav { margin-top: 10px; }
+nav a { color: #d8f3e4; margin-right: 16px; text-decoration: none; font-weight: bold; }
+nav a:hover { text-decoration: underline; }
+textarea { width: 100%; max-width: 420px; padding: 8px 10px; border: 1px solid #cbd5d1; border-radius: 6px; font-size: 15px; font-family: inherit; }
+textarea.invalid { border-color: #b91c1c; }
+.card .meta { color: #6b7280; font-size: 14px; }
+.card .overdue { color: #b91c1c; font-weight: bold; }

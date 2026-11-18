@@ -1,6 +1,8 @@
 // Илгээлтийн CRUD route-ууд
 const express = require('express');
 const pool = require('../db');
+const { authenticate, requireRole } = require('../middleware/auth');
+const { teachesSubmission } = require('../permissions');
 const router = express.Router();
 
 // Эрэмбэлэхэд зөвшөөрөгдсөн баганууд (whitelist)
@@ -13,26 +15,17 @@ const SELECT_SQL = `SELECT s.id, s.assignment_id, a.title AS assignment,
                     JOIN assignments a ON a.id = s.assignment_id
                     JOIN users u ON u.id = s.student_id`;
 
-// Хүлээн авсан өгөгдлийг шалгана
-function validate(body) {
-  const content = typeof body.content === 'string' ? body.content.trim() : '';
-  const assignmentId = Number(body.assignment_id);
-  const studentId = Number(body.student_id);
-  let score = null;
-  if (body.score !== undefined && body.score !== null && body.score !== '') {
-    score = Number(body.score);
-    if (!Number.isInteger(score) || score < 0 || score > 100) return { error: 'Оноо 0-100 хоорондын бүхэл тоо байх ёстой' };
-  }
+// Илгээлтийн агуулгыг шалгана
+function validateContent(value) {
+  const content = typeof value === 'string' ? value.trim() : '';
   if (!content || content.length > 5000) return { error: 'Агуулга заавал бөгөөд 5000 тэмдэгтээс бага байх ёстой' };
-  if (!Number.isInteger(assignmentId) || assignmentId < 1) return { error: 'assignment_id бүхэл тоо байх ёстой' };
-  if (!Number.isInteger(studentId) || studentId < 1) return { error: 'student_id бүхэл тоо байх ёстой' };
-  return { data: { content, assignmentId, studentId, score } };
+  return { content };
 }
 
 // Мэдээллийн сангийн алдааг HTTP хариу болгоно
 function handleError(res, err) {
-  if (err.errno === 1062) return res.status(409).json({ error: 'Энэ оюутан тухайн даалгаварт аль хэдийн илгээсэн байна' });
-  if (err.errno === 1452) return res.status(400).json({ error: 'Даалгавар эсвэл оюутан олдсонгүй' });
+  if (err.errno === 1062) return res.status(409).json({ error: 'Та энэ даалгаварт аль хэдийн илгээсэн байна' });
+  if (err.errno === 1452) return res.status(400).json({ error: 'Даалгавар олдсонгүй' });
   if (err.errno === 1451) return res.status(409).json({ error: 'Энэ илгээлтэд сэтгэгдэл холбогдсон тул устгаж болохгүй' });
   console.error(err);
   res.status(500).json({ error: 'Серверийн алдаа' });
@@ -62,46 +55,70 @@ router.get('/:id', async (req, res) => {
   } catch (err) { handleError(res, err); }
 });
 
-// POST /api/submissions  даалгавар илгээнэ
-router.post('/', async (req, res) => {
-  const v = validate(req.body || {});
+// POST /api/submissions  оюутан даалгавар илгээнэ (student_id нь token-оос авна)
+router.post('/', authenticate, requireRole('student'), async (req, res) => {
+  const body = req.body || {};
+  const assignmentId = Number(body.assignment_id);
+  const v = validateContent(body.content);
   if (v.error) return res.status(400).json({ error: v.error });
+  if (!Number.isInteger(assignmentId) || assignmentId < 1) {
+    return res.status(400).json({ error: 'assignment_id бүхэл тоо байх ёстой' });
+  }
   try {
-    // Зөвхөн оюутан илгээж болно
-    const [users] = await pool.query('SELECT role FROM users WHERE id = ?', [v.data.studentId]);
-    if (users.length === 0) return res.status(400).json({ error: 'Оюутан олдсонгүй' });
-    if (users[0].role !== 'student') return res.status(400).json({ error: 'Зөвхөн оюутан даалгавар илгээнэ' });
-
+    // Оноог оюутан өгч чадахгүй тул энд оруулахгүй
     const [result] = await pool.query(
-      'INSERT INTO submissions (assignment_id, student_id, content, score) VALUES (?, ?, ?, ?)',
-      [v.data.assignmentId, v.data.studentId, v.data.content, v.data.score]
+      'INSERT INTO submissions (assignment_id, student_id, content) VALUES (?, ?, ?)',
+      [assignmentId, req.user.id, v.content]
     );
     const [rows] = await pool.query(SELECT_SQL + ' WHERE s.id = ?', [result.insertId]);
     res.status(201).json(rows[0]);
   } catch (err) { handleError(res, err); }
 });
 
-// PUT /api/submissions/:id  агуулга болон оноог засна
-router.put('/:id', async (req, res) => {
-  const v = validate(req.body || {});
+// PUT /api/submissions/:id  оюутан зөвхөн өөрийн илгээлтийн агуулгыг засна
+router.put('/:id', authenticate, requireRole('student'), async (req, res) => {
+  const v = validateContent((req.body || {}).content);
   if (v.error) return res.status(400).json({ error: v.error });
   try {
-    const [found] = await pool.query('SELECT id FROM submissions WHERE id = ?', [req.params.id]);
+    const [found] = await pool.query('SELECT student_id FROM submissions WHERE id = ?', [req.params.id]);
     if (found.length === 0) return res.status(404).json({ error: 'Олдсонгүй' });
-    await pool.query(
-      'UPDATE submissions SET assignment_id = ?, student_id = ?, content = ?, score = ? WHERE id = ?',
-      [v.data.assignmentId, v.data.studentId, v.data.content, v.data.score, req.params.id]
-    );
+    if (found[0].student_id !== req.user.id) {
+      return res.status(403).json({ error: 'Та зөвхөн өөрийн илгээлтийг засаж болно' });
+    }
+    await pool.query('UPDATE submissions SET content = ? WHERE id = ?', [v.content, req.params.id]);
     const [rows] = await pool.query(SELECT_SQL + ' WHERE s.id = ?', [req.params.id]);
     res.json(rows[0]);
   } catch (err) { handleError(res, err); }
 });
 
-// DELETE /api/submissions/:id  илгээлт устгана
-router.delete('/:id', async (req, res) => {
+// PUT /api/submissions/:id/score  багш өөрийн хичээлийн илгээлтэд оноо өгнө
+router.put('/:id/score', authenticate, requireRole('teacher'), async (req, res) => {
+  const raw = (req.body || {}).score;
+  const score = raw === undefined || raw === null || raw === '' ? NaN : Number(raw);
+  if (!Number.isInteger(score) || score < 0 || score > 100) {
+    return res.status(400).json({ error: 'Оноо 0-100 хоорондын бүхэл тоо байх ёстой' });
+  }
   try {
-    const [result] = await pool.query('DELETE FROM submissions WHERE id = ?', [req.params.id]);
-    if (result.affectedRows === 0) return res.status(404).json({ error: 'Олдсонгүй' });
+    const [found] = await pool.query('SELECT id FROM submissions WHERE id = ?', [req.params.id]);
+    if (found.length === 0) return res.status(404).json({ error: 'Олдсонгүй' });
+    if (!(await teachesSubmission(req.params.id, req.user.id))) {
+      return res.status(403).json({ error: 'Та зөвхөн өөрийн хичээлийн илгээлтэд оноо өгч болно' });
+    }
+    await pool.query('UPDATE submissions SET score = ? WHERE id = ?', [score, req.params.id]);
+    const [rows] = await pool.query(SELECT_SQL + ' WHERE s.id = ?', [req.params.id]);
+    res.json(rows[0]);
+  } catch (err) { handleError(res, err); }
+});
+
+// DELETE /api/submissions/:id  илгээсэн оюутан эсвэл admin устгана
+router.delete('/:id', authenticate, requireRole('student', 'admin'), async (req, res) => {
+  try {
+    const [found] = await pool.query('SELECT student_id FROM submissions WHERE id = ?', [req.params.id]);
+    if (found.length === 0) return res.status(404).json({ error: 'Олдсонгүй' });
+    if (req.user.role !== 'admin' && found[0].student_id !== req.user.id) {
+      return res.status(403).json({ error: 'Та зөвхөн өөрийн илгээлтийг устгаж болно' });
+    }
+    await pool.query('DELETE FROM submissions WHERE id = ?', [req.params.id]);
     res.json({ message: 'Устгагдлаа' });
   } catch (err) { handleError(res, err); }
 });

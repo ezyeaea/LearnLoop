@@ -1,6 +1,8 @@
 // Даалгаврын CRUD route-ууд
 const express = require('express');
 const pool = require('../db');
+const { authenticate, requireRole } = require('../middleware/auth');
+const { teachesCourse } = require('../permissions');
 const router = express.Router();
 
 // Эрэмбэлэхэд зөвшөөрөгдсөн баганууд (whitelist)
@@ -38,6 +40,11 @@ function handleError(res, err) {
   res.status(500).json({ error: 'Серверийн алдаа' });
 }
 
+// Багш зөвхөн өөрийн хичээлд, admin бүх хичээлд ажиллана
+async function canManage(user, courseId) {
+  return user.role === 'admin' || (await teachesCourse(courseId, user.id));
+}
+
 // GET /api/assignments  (?q= хайлт, ?course= шүүлтүүр, ?sort= эрэмбэ)
 router.get('/', async (req, res) => {
   try {
@@ -61,11 +68,14 @@ router.get('/:id', async (req, res) => {
   } catch (err) { handleError(res, err); }
 });
 
-// POST /api/assignments  шинэ даалгавар нэмнэ
-router.post('/', async (req, res) => {
+// POST /api/assignments  шинэ даалгавар нэмнэ (багш өөрийн хичээлд, admin)
+router.post('/', authenticate, requireRole('teacher', 'admin'), async (req, res) => {
   const v = validate(req.body || {});
   if (v.error) return res.status(400).json({ error: v.error });
   try {
+    if (!(await canManage(req.user, v.data.courseId))) {
+      return res.status(403).json({ error: 'Та зөвхөн өөрийн хичээлд даалгавар нэмж болно' });
+    }
     const [result] = await pool.query(
       'INSERT INTO assignments (course_id, title, description, due_date) VALUES (?, ?, ?, ?)',
       [v.data.courseId, v.data.title, v.data.description, v.data.dueDate]
@@ -75,13 +85,17 @@ router.post('/', async (req, res) => {
   } catch (err) { handleError(res, err); }
 });
 
-// PUT /api/assignments/:id  даалгавар засна
-router.put('/:id', async (req, res) => {
+// PUT /api/assignments/:id  даалгавар засна (багш өөрийн хичээлийнхийг, admin)
+router.put('/:id', authenticate, requireRole('teacher', 'admin'), async (req, res) => {
   const v = validate(req.body || {});
   if (v.error) return res.status(400).json({ error: v.error });
   try {
-    const [found] = await pool.query('SELECT id FROM assignments WHERE id = ?', [req.params.id]);
+    const [found] = await pool.query('SELECT course_id FROM assignments WHERE id = ?', [req.params.id]);
     if (found.length === 0) return res.status(404).json({ error: 'Олдсонгүй' });
+    // Одоогийн хичээл болон шилжүүлэх хичээл хоёулаа өөрийнх байх ёстой
+    if (!(await canManage(req.user, found[0].course_id)) || !(await canManage(req.user, v.data.courseId))) {
+      return res.status(403).json({ error: 'Та зөвхөн өөрийн хичээлийн даалгаврыг засаж болно' });
+    }
     await pool.query(
       'UPDATE assignments SET course_id = ?, title = ?, description = ?, due_date = ? WHERE id = ?',
       [v.data.courseId, v.data.title, v.data.description, v.data.dueDate, req.params.id]
@@ -91,11 +105,15 @@ router.put('/:id', async (req, res) => {
   } catch (err) { handleError(res, err); }
 });
 
-// DELETE /api/assignments/:id  даалгавар устгана
-router.delete('/:id', async (req, res) => {
+// DELETE /api/assignments/:id  даалгавар устгана (багш өөрийн хичээлийнхийг, admin)
+router.delete('/:id', authenticate, requireRole('teacher', 'admin'), async (req, res) => {
   try {
-    const [result] = await pool.query('DELETE FROM assignments WHERE id = ?', [req.params.id]);
-    if (result.affectedRows === 0) return res.status(404).json({ error: 'Олдсонгүй' });
+    const [found] = await pool.query('SELECT course_id FROM assignments WHERE id = ?', [req.params.id]);
+    if (found.length === 0) return res.status(404).json({ error: 'Олдсонгүй' });
+    if (!(await canManage(req.user, found[0].course_id))) {
+      return res.status(403).json({ error: 'Та зөвхөн өөрийн хичээлийн даалгаврыг устгаж болно' });
+    }
+    await pool.query('DELETE FROM assignments WHERE id = ?', [req.params.id]);
     res.json({ message: 'Устгагдлаа' });
   } catch (err) { handleError(res, err); }
 });

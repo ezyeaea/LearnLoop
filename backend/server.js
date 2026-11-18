@@ -14,7 +14,11 @@ app.use(express.static(path.join(__dirname, '../frontend')));
 // Серверийн төлөв шалгах route
 app.get('/api/health', (req, res) => res.json({ status: 'ok' }));
 
-// Хичээл, даалгавар, илгээлт, сэтгэгдлийн route-уудыг холбоно
+// Бүртгэл, нэвтрэлтийн route-ууд (/api/register, /api/login)
+app.use('/api', require('./routes/auth'));
+
+// Багш, хичээл, даалгавар, илгээлт, сэтгэгдлийн route-уудыг холбоно
+app.use('/api/teachers', require('./routes/teachers'));
 app.use('/api/courses', require('./routes/courses'));
 app.use('/api/assignments', require('./routes/assignments'));
 app.use('/api/submissions', require('./routes/submissions'));

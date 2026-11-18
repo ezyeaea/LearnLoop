@@ -1,6 +1,8 @@
 // Багшийн сэтгэгдлийн CRUD route-ууд
 const express = require('express');
 const pool = require('../db');
+const { authenticate, requireRole } = require('../middleware/auth');
+const { teachesSubmission } = require('../permissions');
 const router = express.Router();
 
 // Эрэмбэлэхэд зөвшөөрөгдсөн баганууд (whitelist)
@@ -16,28 +18,6 @@ function validateComment(body) {
   const comment = typeof body.comment === 'string' ? body.comment.trim() : '';
   if (!comment || comment.length > 2000) return { error: 'Сэтгэгдэл заавал бөгөөд 2000 тэмдэгтээс бага байх ёстой' };
   return { comment };
-}
-
-// Үйлдэл хийж буй хэрэглэгчийн id. ТҮР: body эсвэл query-ээс авна.
-// Алхам 7-д энэ функцийг JWT token-оос авдаг болгож солино.
-function getActorId(req) {
-  const raw = req.body && req.body.teacher_user_id !== undefined ? req.body.teacher_user_id : req.query.teacher_user_id;
-  const id = Number(raw);
-  return Number.isInteger(id) && id > 0 ? id : null;
-}
-
-// Тухайн багш уг илгээлтийн хичээлийг заадаг эсэхийг шалгана
-async function teachesSubmission(submissionId, userId) {
-  const [rows] = await pool.query(
-    `SELECT s.id
-     FROM submissions s
-     JOIN assignments a ON a.id = s.assignment_id
-     JOIN courses c ON c.id = a.course_id
-     JOIN teachers t ON t.id = c.teacher_id
-     WHERE s.id = ? AND t.user_id = ?`,
-    [submissionId, userId]
-  );
-  return rows.length > 0;
 }
 
 // Мэдээллийн сангийн алдааг HTTP хариу болгоно
@@ -70,25 +50,25 @@ router.get('/:id', async (req, res) => {
   } catch (err) { handleError(res, err); }
 });
 
-// POST /api/comments  сэтгэгдэл бичнэ (багш зөвхөн өөрийн хичээлийн илгээлтэд)
-router.post('/', async (req, res) => {
+// POST /api/comments  багш өөрийн хичээлийн илгээлтэд сэтгэгдэл бичнэ (багшийн id нь token-оос)
+router.post('/', authenticate, requireRole('teacher'), async (req, res) => {
   const body = req.body || {};
-  const actor = getActorId(req);
   const submissionId = Number(body.submission_id);
-  if (!actor) return res.status(400).json({ error: 'teacher_user_id шаардлагатай' });
-  if (!Number.isInteger(submissionId) || submissionId < 1) return res.status(400).json({ error: 'submission_id бүхэл тоо байх ёстой' });
+  if (!Number.isInteger(submissionId) || submissionId < 1) {
+    return res.status(400).json({ error: 'submission_id бүхэл тоо байх ёстой' });
+  }
   const v = validateComment(body);
   if (v.error) return res.status(400).json({ error: v.error });
   try {
     const [subs] = await pool.query('SELECT id FROM submissions WHERE id = ?', [submissionId]);
     if (subs.length === 0) return res.status(404).json({ error: 'Илгээлт олдсонгүй' });
     // Эрхийн шалгалт: энэ илгээлт тухайн багшийн хичээлийнх мөн үү
-    if (!(await teachesSubmission(submissionId, actor))) {
+    if (!(await teachesSubmission(submissionId, req.user.id))) {
       return res.status(403).json({ error: 'Та зөвхөн өөрийн хичээлийн илгээлтэд сэтгэгдэл бичиж болно' });
     }
     const [result] = await pool.query(
       'INSERT INTO submission_comments (submission_id, teacher_user_id, comment) VALUES (?, ?, ?)',
-      [submissionId, actor, v.comment]
+      [submissionId, req.user.id, v.comment]
     );
     const [rows] = await pool.query(SELECT_SQL + ' WHERE cm.id = ?', [result.insertId]);
     res.status(201).json(rows[0]);
@@ -96,15 +76,15 @@ router.post('/', async (req, res) => {
 });
 
 // PUT /api/comments/:id  сэтгэгдэл засна (зөвхөн бичсэн багш)
-router.put('/:id', async (req, res) => {
-  const actor = getActorId(req);
-  if (!actor) return res.status(400).json({ error: 'teacher_user_id шаардлагатай' });
+router.put('/:id', authenticate, requireRole('teacher'), async (req, res) => {
   const v = validateComment(req.body || {});
   if (v.error) return res.status(400).json({ error: v.error });
   try {
     const [found] = await pool.query('SELECT teacher_user_id FROM submission_comments WHERE id = ?', [req.params.id]);
     if (found.length === 0) return res.status(404).json({ error: 'Олдсонгүй' });
-    if (found[0].teacher_user_id !== actor) return res.status(403).json({ error: 'Та зөвхөн өөрийн сэтгэгдлийг засаж болно' });
+    if (found[0].teacher_user_id !== req.user.id) {
+      return res.status(403).json({ error: 'Та зөвхөн өөрийн сэтгэгдлийг засаж болно' });
+    }
     await pool.query('UPDATE submission_comments SET comment = ? WHERE id = ?', [v.comment, req.params.id]);
     const [rows] = await pool.query(SELECT_SQL + ' WHERE cm.id = ?', [req.params.id]);
     res.json(rows[0]);
@@ -112,15 +92,11 @@ router.put('/:id', async (req, res) => {
 });
 
 // DELETE /api/comments/:id  сэтгэгдэл устгана (бичсэн багш эсвэл admin)
-router.delete('/:id', async (req, res) => {
-  const actor = getActorId(req);
-  if (!actor) return res.status(400).json({ error: 'teacher_user_id шаардлагатай' });
+router.delete('/:id', authenticate, requireRole('teacher', 'admin'), async (req, res) => {
   try {
     const [found] = await pool.query('SELECT teacher_user_id FROM submission_comments WHERE id = ?', [req.params.id]);
     if (found.length === 0) return res.status(404).json({ error: 'Олдсонгүй' });
-    const [users] = await pool.query('SELECT role FROM users WHERE id = ?', [actor]);
-    const isAdmin = users.length > 0 && users[0].role === 'admin';
-    if (found[0].teacher_user_id !== actor && !isAdmin) {
+    if (req.user.role !== 'admin' && found[0].teacher_user_id !== req.user.id) {
       return res.status(403).json({ error: 'Та зөвхөн өөрийн сэтгэгдлийг устгаж болно' });
     }
     await pool.query('DELETE FROM submission_comments WHERE id = ?', [req.params.id]);
