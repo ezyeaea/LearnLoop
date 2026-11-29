@@ -1,7 +1,6 @@
-// Багш хичээл, илгээлтийг заадаг эсэхийг мэдээллийн сангаас шалгана
+
 const pool = require('./db');
 
-// Тухайн багш (users.id) уг хичээлийг заадаг уу
 async function teachesCourse(courseId, userId) {
   const [rows] = await pool.query(
     `SELECT c.id FROM courses c
@@ -12,7 +11,6 @@ async function teachesCourse(courseId, userId) {
   return rows.length > 0;
 }
 
-// Тухайн багш уг илгээлтийн хичээлийг заадаг уу
 async function teachesSubmission(submissionId, userId) {
   const [rows] = await pool.query(
     `SELECT s.id FROM submissions s

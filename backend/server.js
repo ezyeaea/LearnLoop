@@ -1,4 +1,4 @@
-// Express server-ийн үндсэн файл
+
 const path = require('path');
 const express = require('express');
 const cors = require('cors');
@@ -8,16 +8,18 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
-// frontend хавтсыг статик файлаар үйлчилнэ
 app.use(express.static(path.join(__dirname, '../frontend')));
-
-// Серверийн төлөв шалгах route
+// Оруулсан файлууд (хөтөч дээр нээхгүй, зөвхөн татна)
+app.use('/uploads', express.static(path.join(__dirname, 'uploads'), {
+  setHeaders: (res) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Disposition', 'attachment');
+  }
+}));
 app.get('/api/health', (req, res) => res.json({ status: 'ok' }));
 
-// Бүртгэл, нэвтрэлтийн route-ууд (/api/register, /api/login)
 app.use('/api', require('./routes/auth'));
 
-// Багш, хичээл, даалгавар, илгээлт, сэтгэгдлийн route-уудыг холбоно
 app.use('/api/teachers', require('./routes/teachers'));
 app.use('/api/courses', require('./routes/courses'));
 app.use('/api/assignments', require('./routes/assignments'));

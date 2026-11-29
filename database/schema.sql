@@ -88,3 +88,11 @@ CREATE TABLE reviews (
   FOREIGN KEY (course_id) REFERENCES courses(id),
   FOREIGN KEY (user_id) REFERENCES users(id)
 );
+CREATE TABLE users (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  username VARCHAR(50) NOT NULL UNIQUE,
+  email VARCHAR(100) NULL UNIQUE,
+  password_hash VARCHAR(100) NOT NULL,
+  role ENUM('student','teacher','admin') NOT NULL DEFAULT 'student',
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);

@@ -3,38 +3,34 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>БагшСэтгэгдэл</title>
+  <title>Learn Loop</title>
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-  <header>
-    <h1>БагшСэтгэгдэл</h1>
-    <p>Даалгавар, багшийн сэтгэгдэл ба хичээлийн үнэлгээний систем</p>
-        <nav>
+   <header class="topbar">
+    <a class="logo" href="index.html"><span class="logo-mark">L</span>Learn Loop</a>
+    <nav>
       <a href="index.html">Хичээлүүд</a>
       <a href="assignments.html">Даалгаврууд</a>
+      <a href="submissions.html">Илгээлтүүд</a>
     </nav>
     <div id="authBar"></div>
   </header>
 
-  <main>
-    <!-- Нэвтрэх / бүртгүүлэх (нэвтэрсэн үед js нууна) -->
-    <section class="panel" id="authPanel">
-      <h2>Нэвтрэх / Бүртгүүлэх</h2>
-      <form id="authForm" novalidate>
-        <label for="authUser">Нэвтрэх нэр</label>
-        <input id="authUser" type="text" autocomplete="username">
+  <!-- Нэвтрээгүй үед: төслийн нэр ба нэвтрэх форм -->
+  <section class="hero guest-only">
+    <div class="hero-inner">
+      <span class="badge">Даалгавар · Сэтгэгдэл · Үнэлгээ</span>
+      <h1>Learn Loop</h1>
+  
+      <div id="heroAuth"></div>
+    </div>
+  </section>
 
-        <label for="authPass">Нууц үг</label>
-        <input id="authPass" type="password" autocomplete="current-password">
-
-        <div class="actions">
-          <button type="submit">Нэвтрэх</button>
-          <button type="button" id="registerBtn" class="secondary">Бүртгүүлэх</button>
-        </div>
-        <p class="field-error" id="authError"></p>
-      </form>
-    </section>
+  <!-- Нэвтэрсэн үед -->
+  <main class="authed-only">
+    <h2 id="welcome" class="welcome"></h2>
+    <div class="stats" id="stats"></div>
 
     <!-- Хичээл нэмэх / засах (зөвхөн admin-д харагдана) -->
     <section class="panel" id="coursePanel">
@@ -63,7 +59,6 @@
     </section>
 
     <h2>Хичээлүүд</h2>
-
     <div class="toolbar">
       <input id="search" type="search" placeholder="Хичээл хайх...">
       <select id="teacher"><option value="">Бүх багш</option></select>
@@ -79,7 +74,6 @@
     <div id="list" class="grid"></div>
   </main>
 
-  <!-- auth.js заавал app.js-ээс өмнө -->
   <script src="js/auth.js"></script>
   <script src="js/app.js"></script>
 </body>

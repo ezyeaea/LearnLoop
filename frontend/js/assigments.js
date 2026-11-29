@@ -1,4 +1,4 @@
-// Даалгаврын хуудас: жагсаалт, хайлт, шүүлтүүр, нэмэх, засах, устгах
+
 const listEl = document.getElementById('list');
 const statusEl = document.getElementById('status');
 const noticeEl = document.getElementById('notice');
@@ -18,10 +18,9 @@ const submitBtn = document.getElementById('submitBtn');
 const cancelBtn = document.getElementById('cancelBtn');
 const formErrorEl = document.getElementById('formError');
 
-let courses = [];        // бүх хичээл
-let myTeacherId = null;  // нэвтэрсэн багшийн teachers.id
+let courses = [];     
+let myTeacherId = null;  
 
-// API руу хүсэлт илгээж JSON авна. Token байвал header-ээр илгээнэ
 async function api(url, options = {}) {
   const headers = { 'Content-Type': 'application/json' };
   const token = Auth.getToken();
@@ -33,14 +32,11 @@ async function api(url, options = {}) {
   if (!res.ok) throw new Error((data && data.error) || 'Серверийн алдаа (' + res.status + ')');
   return data;
 }
-
-// Жагсаалтын төлвийг харуулна
 function setStatus(text, isError = false) {
   statusEl.textContent = text;
   statusEl.className = isError ? 'error' : '';
 }
 
-// Үйлдлийн амжилт, алдааны мэдэгдлийг 4 секунд харуулна
 let noticeTimer;
 function notify(text, isError = false) {
   noticeEl.textContent = text;
@@ -49,7 +45,6 @@ function notify(text, isError = false) {
   noticeTimer = setTimeout(() => { noticeEl.textContent = ''; }, 4000);
 }
 
-// Энэ хичээлийн даалгаврыг удирдах эрхтэй эсэх (admin бүгдийг, багш өөрийнхийг)
 function canManage(courseId) {
   if (Auth.hasRole('admin')) return true;
   if (!Auth.hasRole('teacher')) return false;
@@ -57,7 +52,6 @@ function canManage(courseId) {
   return Boolean(c && c.teacher_id === myTeacherId);
 }
 
-// Хичээл, багшийн мэдээллийг ачаалж, сонголтуудыг бөглөнө
 async function loadLookups() {
   try {
     if (Auth.hasRole('teacher')) {
@@ -82,7 +76,6 @@ async function loadLookups() {
   } catch (err) { notify('Хичээлийн жагсаалт ачаалж чадсангүй', true); }
 }
 
-// Хайлт, шүүлтүүр, эрэмбийн утгаар даалгавруудыг авна
 function fetchAssignments() {
   const params = new URLSearchParams();
   if (searchEl.value.trim()) params.set('q', searchEl.value.trim());
@@ -90,11 +83,8 @@ function fetchAssignments() {
   params.set('sort', sortEl.value);
   return api('/api/assignments?' + params);
 }
-
-// Өнөөдрийн огноо YYYY-MM-DD (хугацаа дууссан эсэхийг шалгахад)
 function today() { return new Date().toLocaleDateString('en-CA'); }
 
-// Даалгавар бүрийг карт болгон зурна
 function render(items) {
   listEl.replaceChildren();
   for (const a of items) {
@@ -110,7 +100,11 @@ function render(items) {
     due.textContent = 'Дуусах огноо: ' + a.due_date + (late ? ' (хугацаа дууссан)' : '');
     if (late) due.className = 'overdue';
     card.append(title, course, due);
-
+    const link = document.createElement('a');
+    link.href = 'submissions.html?assignment=' + a.id;
+    link.textContent = Auth.hasRole('student') ? 'Илгээх →' : 'Илгээлтүүд →';
+    link.className = 'link';
+    card.append(link);
     if (a.description) {
       const desc = document.createElement('p');
       desc.className = 'meta';
@@ -137,7 +131,6 @@ function render(items) {
   }
 }
 
-// Жагсаалтыг ачаалж, төлөвийг харуулна
 async function load() {
   setStatus('Ачаалж байна...');
   listEl.replaceChildren();
@@ -150,7 +143,6 @@ async function load() {
   }
 }
 
-// Устгах: confirm-оор лавлаж, амжилттай бол картыг DOM-оос арилгана
 async function removeAssignment(a, card) {
   if (!confirm('"' + a.title + '" даалгаврыг устгах уу?')) return;
   try {
@@ -161,7 +153,6 @@ async function removeAssignment(a, card) {
   } catch (err) { notify(err.message, true); }
 }
 
-// Засах: формыг одоогийн утгаар дүүргэнэ
 function startEdit(a) {
   idEl.value = a.id;
   formCourseEl.value = a.course_id;
@@ -175,7 +166,6 @@ function startEdit(a) {
   form.scrollIntoView({ behavior: 'smooth' });
 }
 
-// Формыг анхны төлөвт буцаана
 function resetForm() {
   form.reset();
   idEl.value = '';
@@ -185,7 +175,6 @@ function resetForm() {
   clearErrors();
 }
 
-// Талбарын алдааг цэвэрлэнэ
 function clearErrors() {
   for (const id of ['courseError', 'titleError', 'descError', 'dueError', 'formError']) {
     document.getElementById(id).textContent = '';
@@ -193,13 +182,11 @@ function clearErrors() {
   for (const el of [formCourseEl, titleEl, descEl, dueEl]) el.classList.remove('invalid');
 }
 
-// Талбарын дэргэд алдаа харуулна
 function fieldError(inputEl, errorId, text) {
   document.getElementById(errorId).textContent = text;
   inputEl.classList.add('invalid');
 }
 
-// Client талын шалгалт. Алдаатай бол null, зөв бол утгуудыг буцаана
 function validateForm() {
   let ok = true;
   const title = titleEl.value.trim();
@@ -212,7 +199,6 @@ function validateForm() {
   return ok ? { course_id: Number(formCourseEl.value), title, description, due_date: dueEl.value } : null;
 }
 
-// Форм илгээх: шалгаад зөв бол POST (нэмэх) эсвэл PUT (засах) хийнэ
 form.addEventListener('submit', async (e) => {
   e.preventDefault();
   clearErrors();
@@ -232,7 +218,6 @@ form.addEventListener('submit', async (e) => {
 
 cancelBtn.addEventListener('click', resetForm);
 
-// Хайлтыг бичиж дууссаны дараа 300мс хүлээгээд илгээнэ
 let timer;
 searchEl.addEventListener('input', () => {
   clearTimeout(timer);
@@ -241,7 +226,6 @@ searchEl.addEventListener('input', () => {
 courseFilterEl.addEventListener('change', load);
 sortEl.addEventListener('change', load);
 
-// Эхлүүлэх: сонголтуудыг ачаалж, эрхтэй хэрэглэгчид нэмэх форм харуулна
 (async function init() {
   await loadLookups();
   panel.hidden = !Auth.hasRole('teacher', 'admin');

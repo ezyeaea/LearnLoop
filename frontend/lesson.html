@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="mn">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Даалгавар | Learn Loop</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="logo" href="index.html"><span class="logo-mark">L</span>Learn Loop</a>
+    <nav>
+      <a href="index.html">Хичээлүүд</a>
+      <a href="assignments.html">Даалгаврууд</a>
+      <a href="submissions.html">Илгээлтүүд</a>
+    </nav>
+    <div id="authBar"></div>
+  </header>
+
+  <main>
+    <div class="page-head">
+      <h2 id="lessonTitle">Даалгавар</h2>
+      <a class="back" id="backLink" href="index.html">&lt;&lt; Буцах</a>
+    </div>
+
+    <p id="notice" role="alert"></p>
+    <p id="status" role="status"></p>
+
+    <section class="panel" id="info"></section>
+    <section class="panel" id="mySubmission" hidden></section>
+
+    <section class="panel" id="formPanel" hidden>
+      <h2 id="formTitle">Даалгавар илгээх</h2>
+      <form id="submitForm" novalidate>
+        <label for="file">Файл оруулах</label>
+        <input id="file" type="file">
+        <span class="field-error" id="fileError"></span>
+
+        <label for="content">Сэтгэгдэл</label>
+        <textarea id="content" rows="4" maxlength="5000"></textarea>
+        <span class="field-error" id="contentError"></span>
+
+        <div class="actions">
+          <button type="submit" id="submitBtn">Илгээх</button>
+          <button type="button" id="cancelBtn" class="secondary" hidden>Болих</button>
+        </div>
+        <p class="field-error" id="formError"></p>
+      </form>
+    </section>
+  </main>
+
+  <script src="js/auth.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/lesson.js"></script>
+</body>
+</html>
