@@ -1,439 +1,167 @@
+// Нүүр хуудас: үүргээс хамаарч оюутан, багш, админы самбар харуулна
+const me = Auth.getUser();
+const $ = (id) => document.getElementById(id);
 
-// Нүүр хуудас: хэрэглэгчийн самбар, хичээлийн жагсаалт, нэмэх, засах, устгах
-const listEl = document.getElementById('list');
-const statusEl = document.getElementById('status');
-const noticeEl = document.getElementById('notice');
-const searchEl = document.getElementById('search');
-const teacherEl = document.getElementById('teacher');
-const sortEl = document.getElementById('sort');
-
-const form = document.getElementById('courseForm');
-const idEl = document.getElementById('courseId');
-const nameEl = document.getElementById('name');
-const creditEl = document.getElementById('credit');
-const formTeacherEl = document.getElementById('formTeacher');
-const formTitleEl = document.getElementById('formTitle');
-const submitBtn = document.getElementById('submitBtn');
-const cancelBtn = document.getElementById('cancelBtn');
-const formErrorEl = document.getElementById('formError');
-
-// API руу хүсэлт илгээж JSON авна. Token байвал Authorization header-ээр илгээнэ
-async function api(url, options = {}) {
-  const headers = { 'Content-Type': 'application/json' };
-  const token = Auth.getToken();
-  if (token) headers.Authorization = 'Bearer ' + token;
-
-  const res = await fetch(url, { ...options, headers });
-  let data = null;
-
-  try {
-    data = await res.json();
-  } catch (e) {
-    // Хариу JSON биш байж болно
-  }
-
-  if (res.status === 401 && token) Auth.logout();
-
-  if (!res.ok) {
-    throw new Error((data && data.error) || 'Серверийн алдаа (' + res.status + ')');
-  }
-
-  return data;
-}
-
-// Жагсаалтын төлвийг харуулна (ачаалж байна, алдаа, хоосон)
-function setStatus(text, isError = false) {
-  statusEl.textContent = text;
-  statusEl.className = isError ? 'error' : '';
-}
-
-// Үйлдлийн амжилт, алдааны мэдэгдлийг 4 секунд харуулна
-let noticeTimer;
-
-function notify(text, isError = false) {
-  noticeEl.textContent = text;
-  noticeEl.className = isError ? 'error' : '';
-
-  clearTimeout(noticeTimer);
-
-  noticeTimer = setTimeout(() => {
-    noticeEl.textContent = '';
-  }, 4000);
-}
-
-// Статистикийн картуудыг зурна. cards: [[нэр, утга, онцлох эсэх], ...]
-function renderStats(cards) {
-  const statsEl = document.getElementById('stats');
-  statsEl.replaceChildren();
-
+function renderStats(box, cards) {
+  if (!box) return;
+  box.replaceChildren();
   for (const [label, value, accent] of cards) {
-    const box = document.createElement('div');
-    box.className = 'stat' + (accent ? ' accent' : '');
-
-    const l = document.createElement('span');
-    l.className = 'label';
-    l.textContent = label;
-
-    const v = document.createElement('span');
-    v.className = 'value';
-    v.textContent = value;
-
-    box.append(l, v);
-    statsEl.append(box);
+    const card = el('div', 'stat' + (accent ? ' accent' : ''));
+    card.append(el('span', 'label', label), el('span', 'value', String(value)));
+    box.append(card);
   }
 }
 
-// Дундаж оноо (оноотой илгээлтүүдээс). Байхгүй бол '-'
+function setText(node, text, isError = false) {
+  if (!node) return;
+  node.textContent = text;
+  node.className = isError ? 'error' : '';
+}
+
 function averageScore(subs) {
-  const scored = subs.filter((s) => s.score !== null);
-
+  const scored = subs.filter((s) => s.score !== null && s.score !== undefined);
   if (scored.length === 0) return '-';
-
-  return Math.round(
-    scored.reduce((sum, s) => sum + s.score, 0) / scored.length
-  ) + '%';
+  return Math.round(scored.reduce((sum, s) => sum + Number(s.score), 0) / scored.length) + '%';
 }
 
-// Нэвтэрсэн хэрэглэгчийн өөрийн өгөгдлөөр самбарыг бүрдүүлнэ
-async function loadDashboard() {
-  const me = Auth.getUser();
+function courseCard(c, teacherLine) {
+  const card = el('div', 'card');
+  const h = el('h3');
+  const a = el('a', 'card-link', c.name);
+  a.href = 'course.html?id=' + c.id;
+  h.append(a);
+  card.append(h);
+  if (teacherLine && c.teacher) card.append(el('p', null, 'Багш: ' + c.teacher));
+  card.append(el('p', null, 'Кредит: ' + c.credit));
+  if (c.classes) card.append(el('p', 'meta', 'Анги: ' + c.classes));
+  const open = el('a', 'link', 'Хичээл рүү орох →');
+  open.href = 'course.html?id=' + c.id;
+  card.append(open);
+  return card;
+}
 
-  document.getElementById('welcome').textContent =
-    'Сайн уу, ' + me.username + '!';
-
+// ---------- Оюутан ----------
+async function initStudent() {
+  if ($('studentHome')) $('studentHome').hidden = false;
   try {
-    if (me.role === 'student') {
-      // Оюутан: зөвхөн өөрийн илгээлт, оноо, багшийн сэтгэгдэл
-      const subs = await api('/api/submissions?student=' + me.id);
-      const mine = new Set(subs.map((s) => s.id));
-
-      const comments = (await api('/api/comments')).filter(
-        (c) => mine.has(c.submission_id)
-      );
-
-      renderStats([
-        ['Миний илгээлт', subs.length, true],
-        ['Дундаж оноо', averageScore(subs)],
-        ['Оноо хүлээж байна', subs.filter((s) => s.score === null).length],
-        ['Багшийн сэтгэгдэл', comments.length]
-      ]);
-
-    } else if (me.role === 'teacher') {
-      // Багш: өөрийн хичээл, даалгавар, ирсэн илгээлт
-      const [teachers, courses, assignments, subs] = await Promise.all([
-        api('/api/teachers'),
-        api('/api/courses'),
-        api('/api/assignments'),
-        api('/api/submissions')
-      ]);
-
-      const t = teachers.find((x) => x.user_id === me.id);
-
-      const myCourses = new Set(
-        courses
-          .filter((c) => t && c.teacher_id === t.id)
-          .map((c) => c.id)
-      );
-
-      const myAssignments = new Set(
-        assignments
-          .filter((a) => myCourses.has(a.course_id))
-          .map((a) => a.id)
-      );
-
-      const mySubs = subs.filter(
-        (s) => myAssignments.has(s.assignment_id)
-      );
-
-      renderStats([
-        ['Миний хичээл', myCourses.size, true],
-        ['Миний даалгавар', myAssignments.size],
-        ['Ирсэн илгээлт', mySubs.length],
-        ['Оноо өгөөгүй', mySubs.filter((s) => s.score === null).length]
-      ]);
-
-    } else {
-      // Admin: нийт тоо
-      const [courses, assignments, subs] = await Promise.all([
-        api('/api/courses'),
-        api('/api/assignments'),
-        api('/api/submissions')
-      ]);
-
-      renderStats([
-        ['Хичээл', courses.length, true],
-        ['Даалгавар', assignments.length],
-        ['Илгээлт', subs.length],
-        ['Дундаж оноо', averageScore(subs)]
-      ]);
-    }
-  } catch (err) {
-    // Самбар ачаалагдаагүй ч хуудас ажиллана
-  }
-}
-
-// Хайлт, шүүлтүүр, эрэмбийн утгаар хичээлүүдийг авна
-function fetchCourses() {
-  const params = new URLSearchParams();
-
-  if (searchEl.value.trim()) {
-    params.set('q', searchEl.value.trim());
-  }
-
-  if (teacherEl.value) {
-    params.set('teacher', teacherEl.value);
-  }
-
-  params.set('sort', sortEl.value);
-
-  return api('/api/courses?' + params);
-}
-
-// Хичээл бүрийг карт болгон зурна.
-// Засах, устгах товч зөвхөн admin-д харагдана
-function render(courses) {
-  listEl.replaceChildren();
-
-  for (const c of courses) {
-    const card = document.createElement('div');
-    card.className = 'card';
-
-    const title = document.createElement('h3');
-
-    // Хичээлийн нэр дээр дарахад дэлгэрэнгүй хуудас руу шилжинэ
-    const link = document.createElement('a');
-    link.href = 'course.html?id=' + c.id;
-    link.textContent = c.name;
-    link.className = 'card-link';
-    title.append(link);
-
-    const teacher = document.createElement('p');
-    teacher.textContent = 'Багш: ' + c.teacher;
-
-    const credit = document.createElement('p');
-    credit.textContent = 'Кредит: ' + c.credit;
-
-    card.append(title, teacher, credit);
-
-    if (Auth.hasRole('admin')) {
-      const row = document.createElement('div');
-      row.className = 'row';
-
-      const editBtn = document.createElement('button');
-      editBtn.type = 'button';
-      editBtn.textContent = 'Засах';
-      editBtn.addEventListener('click', () => startEdit(c));
-
-      const delBtn = document.createElement('button');
-      delBtn.type = 'button';
-      delBtn.className = 'danger';
-      delBtn.textContent = 'Устгах';
-      delBtn.addEventListener('click', () => removeCourse(c, card));
-
-      row.append(editBtn, delBtn);
-      card.append(row);
-    }
-
-    listEl.append(card);
-  }
-}
-
-// Жагсаалтыг ачаалж, төлөвийг харуулна
-async function load() {
-  setStatus('Ачаалж байна...');
-  listEl.replaceChildren();
-
-  try {
-    const courses = await fetchCourses();
-
-    render(courses);
-
-    setStatus(
-      courses.length === 0 ? 'Мэдээлэл олдсонгүй' : ''
-    );
-
-  } catch (err) {
-    setStatus(
-      'Мэдээлэл ачаалж чадсангүй. Серверээ шалгаад дахин оролдоно уу. (' +
-      err.message + ')',
-      true
-    );
-  }
-}
-
-// Багшийн жагсаалтыг шүүлтүүр болон формын сонголтод оруулна
-async function loadTeachers() {
-  try {
-    const teachers = await api('/api/teachers');
-
-    for (const t of teachers) {
-      for (const select of [teacherEl, formTeacherEl]) {
-        const opt = document.createElement('option');
-        opt.value = t.id;
-        opt.textContent = t.name;
-        select.append(opt);
-      }
-    }
-
-  } catch (err) {
-    notify('Багшийн жагсаалт ачаалж чадсангүй', true);
-  }
-}
-
-// Устгах: confirm-оор лавлаж, амжилттай бол картыг DOM-оос арилгана
-async function removeCourse(c, card) {
-  if (!confirm('"' + c.name + '" хичээлийг устгах уу?')) return;
-
-  try {
-    await api('/api/courses/' + c.id, {
-      method: 'DELETE'
-    });
-
-    card.remove();
-
-    notify('Устгагдлаа');
-
-    if (listEl.children.length === 0) {
-      setStatus('Мэдээлэл олдсонгүй');
-    }
-
-  } catch (err) {
-    notify(err.message, true);
-  }
-}
-
-// Засах: формыг одоогийн утгаар дүүргэнэ
-function startEdit(c) {
-  idEl.value = c.id;
-  nameEl.value = c.name;
-  creditEl.value = c.credit;
-  formTeacherEl.value = c.teacher_id;
-
-  formTitleEl.textContent = 'Хичээл засах';
-  submitBtn.textContent = 'Хадгалах';
-  cancelBtn.hidden = false;
-
-  clearErrors();
-
-  form.scrollIntoView({ behavior: 'smooth' });
-}
-
-// Формыг анхны төлөвт буцаана
-function resetForm() {
-  form.reset();
-
-  idEl.value = '';
-  formTitleEl.textContent = 'Хичээл нэмэх';
-  submitBtn.textContent = 'Нэмэх';
-  cancelBtn.hidden = true;
-
-  clearErrors();
-}
-
-// Талбарын алдааг цэвэрлэнэ
-function clearErrors() {
-  for (const id of ['nameError', 'creditError', 'teacherError', 'formError']) {
-    document.getElementById(id).textContent = '';
-  }
-
-  for (const el of [nameEl, creditEl, formTeacherEl]) {
-    el.classList.remove('invalid');
-  }
-}
-
-// Талбарын дэргэд алдаа харуулна
-function fieldError(inputEl, errorId, text) {
-  document.getElementById(errorId).textContent = text;
-  inputEl.classList.add('invalid');
-}
-
-// Client талын шалгалт. Алдаатай бол null, зөв бол утгуудыг буцаана
-function validateForm() {
-  let ok = true;
-
-  const name = nameEl.value.trim();
-  const credit = Number(creditEl.value);
-  const teacherId = Number(formTeacherEl.value);
-
-  if (!name) {
-    fieldError(nameEl, 'nameError', 'Хичээлийн нэр заавал бичнэ');
-    ok = false;
-  } else if (name.length > 150) {
-    fieldError(nameEl, 'nameError', 'Нэр 150 тэмдэгтээс бага байх ёстой');
-    ok = false;
-  }
-
-  if (!Number.isInteger(credit) || credit < 1 || credit > 10) {
-    fieldError(
-      creditEl,
-      'creditError',
-      'Кредит 1-10 хоорондын бүхэл тоо байх ёстой'
-    );
-    ok = false;
-  }
-
-  if (!formTeacherEl.value) {
-    fieldError(formTeacherEl, 'teacherError', 'Багш сонгоно уу');
-    ok = false;
-  }
-
-  return ok ? { name, credit, teacher_id: teacherId } : null;
-}
-
-// Форм илгээх: шалгаад зөв бол POST (нэмэх) эсвэл PUT (засах) хийнэ
-form.addEventListener('submit', async (e) => {
-  e.preventDefault();
-
-  clearErrors();
-
-  const values = validateForm();
-
-  if (!values) return;
-
-  const editing = Boolean(idEl.value);
-
-  try {
-    await api(
-      editing ? '/api/courses/' + idEl.value : '/api/courses',
-      {
-        method: editing ? 'PUT' : 'POST',
-        body: JSON.stringify(values)
-      }
-    );
-
-    notify(editing ? 'Хадгалагдлаа' : 'Хичээл нэмэгдлээ');
-
-    resetForm();
-
-    await Promise.all([
-      load(),
-      loadDashboard()
+    const subs = await api('/api/submissions?student=' + me.id);
+    const mine = new Set(subs.map((s) => s.id));
+    const comments = (await api('/api/comments')).filter((c) => mine.has(c.submission_id));
+    renderStats($('stats'), [
+      ['Миний илгээлт', subs.length, true],
+      ['Дундаж оноо', averageScore(subs)],
+      ['Оноо хүлээж байна', subs.filter((s) => s.score === null).length],
+      ['Багшийн сэтгэгдэл', comments.length]
     ]);
-
   } catch (err) {
-    formErrorEl.textContent = err.message;
+    console.error(err);
   }
-});
 
-cancelBtn.addEventListener('click', resetForm);
+  async function load() {
+    const status = $('status');
+    setText(status, 'Ачаалж байна...');
+    if ($('list')) $('list').replaceChildren();
+    try {
+      const params = new URLSearchParams();
+      if ($('search') && $('search').value.trim()) params.set('q', $('search').value.trim());
+      if ($('sort')) params.set('sort', $('sort').value);
+      const courses = await api('/api/courses/mine?' + params);
+      for (const c of courses) $('list').append(courseCard(c, true));
+      setText(status, courses.length === 0
+        ? 'Хичээл олдсонгүй. Анги тодорхойгүй эсвэл хичээл оноогоогүй бол админд хандана уу' : '');
+    } catch (err) {
+      setText(status, 'Мэдээлэл ачаалж чадсангүй. (' + err.message + ')', true);
+    }
+  }
 
-// Хайлтыг бичиж дууссаны дараа 300мс хүлээгээд илгээнэ
-let timer;
+  let timer;
+  if ($('search')) {
+    $('search').addEventListener('input', () => {
+      clearTimeout(timer);
+      timer = setTimeout(load, 300);
+    });
+  }
+  if ($('sort')) $('sort').addEventListener('change', load);
+  await load();
+}
 
-searchEl.addEventListener('input', () => {
-  clearTimeout(timer);
-  timer = setTimeout(load, 300);
-});
+// ---------- Багш ----------
+async function initTeacher() {
+  if ($('teacherHome')) $('teacherHome').hidden = false;
+  const st = $('tStatus');
+  const courseSel = $('teacherCourseSelect');
+  const courseSt = $('teacherCourseStatus');
 
-teacherEl.addEventListener('change', load);
-sortEl.addEventListener('change', load);
+  if (courseSel && !courseSel.dataset.bound) {
+    courseSel.dataset.bound = '1';
+    courseSel.addEventListener('change', () => {
+      if (courseSel.value) {
+        location.assign('course.html?id=' + courseSel.value);
+      }
+    });
+  }
 
-// Эхлүүлэх: нэвтэрсэн бол самбар, хичээлийн жагсаалтыг ачаална
-if (Auth.getToken() && Auth.getUser()) {
-  document.getElementById('coursePanel').hidden =
-    !Auth.hasRole('admin');
+  try {
+    const o = await api('/api/teachers/overview');
+    if ($('welcome')) $('welcome').textContent = 'Сайн уу, Багш ' + o.name + '!';
 
-  loadDashboard();
-  loadTeachers();
-  load();
+    if (courseSel) {
+      courseSel.replaceChildren();
+      const defOpt = el('option', null, '-- Хичээл сонгох --');
+      defOpt.value = '';
+      courseSel.append(defOpt);
+
+      for (const c of (o.courses || [])) {
+        const opt = el('option', null, c.name + ' (' + c.credit + ' кр)' + (c.classes ? ' · ' + c.classes : ''));
+        opt.value = c.id;
+        courseSel.append(opt);
+      }
+    }
+
+    if ($('closedList')) {
+      $('closedList').replaceChildren();
+      for (const a of (o.closed || [])) {
+        const row = el('div', 'card');
+        row.append(el('h3', null, a.course + ' · ' + a.title));
+        row.append(el('p', 'meta', a.week + '-р долоо хоног · Эхлэх: ' + (a.start_date || '-') + ' · Дуусах: ' + a.due_date));
+        row.append(el('p', a.ungraded > 0 ? 'overdue' : 'score',
+          'Илгээлт: ' + a.submitted + ' · Оноо өгөөгүй: ' + a.ungraded));
+        const link = el('a', 'link', a.ungraded > 0 ? 'Оноо өгөх →' : 'Илгээлтүүд →');
+        link.href = 'submissions.html?assignment=' + a.id;
+        row.append(link);
+        $('closedList').append(row);
+      }
+    }
+
+    setText(st, (!o.closed || o.closed.length === 0) ? 'Хугацаа дууссан даалгавар алга' : '');
+  } catch (err) {
+    setText(courseSt, 'Хичээлийн жагсаалт ачаалж чадсангүй.', true);
+    setText(st, 'Мэдээлэл ачаалж чадсангүй. (' + err.message + ')', true);
+  }
+}
+
+// ---------- Админ ----------
+async function initAdmin() {
+  if ($('adminHome')) $('adminHome').hidden = false;
+  try {
+    const [courses, teachers, users, assignments] = await Promise.all([
+      api('/api/courses'), api('/api/teachers'), api('/api/users'), api('/api/assignments')
+    ]);
+    renderStats($('adminStats'), [
+      ['Хичээл', courses.length, true],
+      ['Багш', teachers.length],
+      ['Оюутан', users.filter((u) => u.role === 'student').length],
+      ['Даалгавар', assignments.length]
+    ]);
+  } catch (err) {
+    console.error(err);
+  }
+}
+
+// Эхлүүлэх
+if (Auth.getToken() && me) {
+  if ($('welcome')) $('welcome').textContent = 'Сайн уу, ' + me.username + '!';
+  if (me.role === 'student') initStudent();
+  else if (me.role === 'teacher') initTeacher();
+  else initAdmin();
 }

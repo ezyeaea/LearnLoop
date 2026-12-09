@@ -1,4 +1,4 @@
-// Даалгаврын хуудас: жагсаалт, хайлт, шүүлтүүр, нэмэх, засах, устгах (файлтай)
+// Даалгаврын хуудас: жагсаалт, хайлт, шүүлтүүр, багш нэмэх/засах/устгах (файлтай)
 const listEl = document.getElementById('list');
 const statusEl = document.getElementById('status');
 const noticeEl = document.getElementById('notice');
@@ -30,28 +30,13 @@ const MAX_FILE = 5 * 1024 * 1024;
 
 let courses = [];
 let myTeacherId = null;
+let mySubmitted = new Set();
 
-// API руу хүсэлт илгээж JSON авна. FormData бол Content-Type-ийг хөтөч тохируулна
-async function api(url, options = {}) {
-  const headers = {};
-  if (!(options.body instanceof FormData)) headers['Content-Type'] = 'application/json';
-  const token = Auth.getToken();
-  if (token) headers.Authorization = 'Bearer ' + token;
-  const res = await fetch(url, { ...options, headers });
-  let data = null;
-  try { data = await res.json(); } catch (e) { /* хариу JSON биш байж болно */ }
-  if (res.status === 401 && token) Auth.logout();
-  if (!res.ok) throw new Error((data && data.error) || 'Серверийн алдаа (' + res.status + ')');
-  return data;
-}
-
-// Жагсаалтын төлвийг харуулна
 function setStatus(text, isError = false) {
   statusEl.textContent = text;
   statusEl.className = isError ? 'error' : '';
 }
 
-// Үйлдлийн амжилт, алдааны мэдэгдлийг 4 секунд харуулна
 let noticeTimer;
 function notify(text, isError = false) {
   noticeEl.textContent = text;
@@ -60,15 +45,13 @@ function notify(text, isError = false) {
   noticeTimer = setTimeout(() => { noticeEl.textContent = ''; }, 4000);
 }
 
-// Энэ хичээлийн даалгаврыг удирдах эрхтэй эсэх (admin бүгдийг, багш өөрийнхийг)
+// Зөвхөн тухайн хичээлийг заадаг БАГШ даалгавар нэмэх/засах/устгах эрхтэй
 function canManage(courseId) {
-  if (Auth.hasRole('admin')) return true;
   if (!Auth.hasRole('teacher')) return false;
   const c = courses.find((x) => x.id === Number(courseId));
   return Boolean(c && c.teacher_id === myTeacherId);
 }
 
-// Хичээл, багшийн мэдээллийг ачаалж, сонголтуудыг бөглөнө
 async function loadLookups() {
   try {
     if (Auth.hasRole('teacher')) {
@@ -77,7 +60,10 @@ async function loadLookups() {
       const mine = teachers.find((t) => t.user_id === me.id);
       myTeacherId = mine ? mine.id : null;
     }
-    courses = await api('/api/courses');
+    courses = Auth.hasRole('student') || Auth.hasRole('teacher')
+      ? await api('/api/courses/mine')
+      : await api('/api/courses');
+
     for (const c of courses) {
       const opt = document.createElement('option');
       opt.value = c.id;
@@ -90,10 +76,11 @@ async function loadLookups() {
         formCourseEl.append(opt2);
       }
     }
-  } catch (err) { notify('Хичээлийн жагсаалт ачаалж чадсангүй', true); }
+  } catch (err) {
+    notify('Хичээлийн жагсаалт ачаалж чадсангүй', true);
+  }
 }
 
-// Хайлт, шүүлтүүр, эрэмбийн утгаар даалгавруудыг авна
 function fetchAssignments() {
   const params = new URLSearchParams();
   if (searchEl.value.trim()) params.set('q', searchEl.value.trim());
@@ -102,15 +89,17 @@ function fetchAssignments() {
   return api('/api/assignments?' + params);
 }
 
-// Өнөөдрийн огноо YYYY-MM-DD (хугацаа дууссан эсэхийг шалгахад)
 function today() { return new Date().toLocaleDateString('en-CA'); }
 
-// Даалгавар бүрийг карт болгон зурна
 function render(items) {
   listEl.replaceChildren();
+
   for (const a of items) {
     const card = document.createElement('div');
     card.className = 'card';
+
+    const late = a.due_date < today();
+    const closedForStudent = Auth.hasRole('student') && late;
 
     const title = document.createElement('h3');
     const titleLink = document.createElement('a');
@@ -121,53 +110,105 @@ function render(items) {
 
     const course = document.createElement('p');
     course.textContent = a.course + ' · ' + a.week + '-р долоо хоног';
+
     const due = document.createElement('p');
-    const late = a.due_date < today();
-    due.textContent = 'Дуусах хугацаа: ' + a.due_date + (late ? ' (хугацаа дууссан)' : '');
+    due.textContent = (late ? 'Хугацаа дууссан: ' : 'Дуусах хугацаа: ') + a.due_date;
     if (late) due.className = 'overdue';
+
     const max = document.createElement('p');
     max.className = 'meta';
     max.textContent = 'Нийт авах оноо: ' + a.max_score;
+
     card.append(title, course, due, max);
 
+    if (a.start_date) {
+      const start = document.createElement('p');
+      start.className = 'meta';
+      start.textContent = 'Эхлэх хугацаа: ' + a.start_date;
+      card.append(start);
+    }
+
+    if (a.description) {
+      const desc = document.createElement('p');
+      desc.className = 'content';
+      desc.textContent = a.description;
+      card.append(desc);
+    }
+
     if (a.file_path) {
-      const f = document.createElement('a');
-      f.className = 'link';
-      f.href = '/uploads/' + encodeURIComponent(a.file_path);
-      f.textContent = 'Файл татах';
+      const isPdf = /\.pdf$/i.test(a.file_path);
+      const f = fileLink(a.file_path, isPdf ? 'Даалгаврын PDF харах / татах' : 'Даалгаврын файл татах');
       card.append(f, document.createElement('br'));
     }
-    const link = document.createElement('a');
-    link.href = 'lesson.html?id=' + a.id;
-    link.textContent = Auth.hasRole('student') ? 'Нээх, илгээх →' : 'Дэлгэрэнгүй →';
-    link.className = 'link';
-    card.append(link);
+
+    if (closedForStudent) {
+      const st = document.createElement('p');
+      st.className = mySubmitted.has(a.id) ? 'score' : 'overdue';
+      st.textContent = mySubmitted.has(a.id) ? 'Илгээсэн' : 'Илгээгээгүй';
+      const viewLink = document.createElement('a');
+      viewLink.href = 'lesson.html?id=' + a.id;
+      viewLink.textContent = 'Дэлгэрэнгүй харах →';
+      viewLink.className = 'link';
+      card.append(st, viewLink);
+    } else if (Auth.hasRole('student')) {
+      const link = document.createElement('a');
+      link.href = 'lesson.html?id=' + a.id;
+      link.textContent = mySubmitted.has(a.id) ? 'Илгээлт харах / засах →' : 'Нээх, илгээх →';
+      link.className = 'link';
+      card.append(link);
+    } else {
+      const sub = document.createElement('a');
+      sub.href = 'submissions.html?assignment=' + a.id;
+      sub.textContent = 'Илгээлтүүд, оноо өгөх →';
+      sub.className = 'link';
+
+      const qs = document.createElement('a');
+      qs.href = 'questions.html?assignment=' + a.id;
+      qs.textContent = 'Асуултууд →';
+      qs.className = 'link';
+
+      card.append(sub, qs);
+    }
 
     if (canManage(a.course_id)) {
       const row = document.createElement('div');
       row.className = 'row';
+
       const editBtn = document.createElement('button');
       editBtn.type = 'button';
       editBtn.textContent = 'Засах';
       editBtn.addEventListener('click', () => startEdit(a));
+
       const delBtn = document.createElement('button');
       delBtn.type = 'button';
       delBtn.className = 'danger';
       delBtn.textContent = 'Устгах';
       delBtn.addEventListener('click', () => removeAssignment(a, card));
+
       row.append(editBtn, delBtn);
       card.append(row);
     }
+
     listEl.append(card);
   }
 }
 
-// Жагсаалтыг ачаалж, төлөвийг харуулна
 async function load() {
   setStatus('Ачаалж байна...');
   listEl.replaceChildren();
+
   try {
-    const items = await fetchAssignments();
+    let items = await fetchAssignments();
+    if (Auth.hasRole('student') || Auth.hasRole('teacher')) {
+      const allowedCourseIds = new Set(courses.map((c) => c.id));
+      items = items.filter((a) => allowedCourseIds.has(a.course_id));
+    }
+
+    if (Auth.hasRole('student')) {
+      const subs = await api('/api/submissions?student=' + Auth.getUser().id);
+      mySubmitted = new Set(subs.map((s) => s.assignment_id));
+    }
+
     render(items);
     setStatus(items.length === 0 ? 'Мэдээлэл олдсонгүй' : '');
   } catch (err) {
@@ -175,7 +216,6 @@ async function load() {
   }
 }
 
-// Устгах: confirm-оор лавлаж, амжилттай бол картыг DOM-оос арилгана
 async function removeAssignment(a, card) {
   if (!confirm('"' + a.title + '" даалгаврыг устгах уу?')) return;
   try {
@@ -183,10 +223,11 @@ async function removeAssignment(a, card) {
     card.remove();
     notify('Устгагдлаа');
     if (listEl.children.length === 0) setStatus('Мэдээлэл олдсонгүй');
-  } catch (err) { notify(err.message, true); }
+  } catch (err) {
+    notify(err.message, true);
+  }
 }
 
-// Засах: формыг одоогийн утгаар дүүргэнэ. Шинэ файл сонговол хуучныг солино
 function startEdit(a) {
   idEl.value = a.id;
   formCourseEl.value = a.course_id;
@@ -197,14 +238,15 @@ function startEdit(a) {
   dueEl.value = a.due_date;
   maxEl.value = a.max_score;
   fileEl.value = '';
+
   formTitleEl.textContent = 'Даалгавар засах';
   submitBtn.textContent = 'Хадгалах';
   cancelBtn.hidden = false;
+
   clearErrors();
   form.scrollIntoView({ behavior: 'smooth' });
 }
 
-// Формыг анхны төлөвт буцаана
 function resetForm() {
   form.reset();
   idEl.value = '';
@@ -214,7 +256,6 @@ function resetForm() {
   clearErrors();
 }
 
-// Талбарын алдааг цэвэрлэнэ
 function clearErrors() {
   for (const [errId, input] of Object.entries(INPUTS)) {
     document.getElementById(errId).textContent = '';
@@ -223,18 +264,17 @@ function clearErrors() {
   formErrorEl.textContent = '';
 }
 
-// Талбарын дэргэд алдаа харуулна
 function fieldError(errId, text) {
   document.getElementById(errId).textContent = text;
   INPUTS[errId].classList.add('invalid');
 }
 
-// Client талын шалгалт. Алдаатай бол false буцаана
 function validateForm() {
   let ok = true;
   const title = titleEl.value.trim();
   const week = Number(weekEl.value);
   const max = Number(maxEl.value);
+
   if (!formCourseEl.value) { fieldError('courseError', 'Хичээл сонгоно уу'); ok = false; }
   if (!Number.isInteger(week) || week < 1 || week > 16) { fieldError('weekError', 'Долоо хоног 1-16 хоорондын бүхэл тоо'); ok = false; }
   if (!title) { fieldError('titleError', 'Сэдвийн нэр заавал бичнэ'); ok = false; }
@@ -244,14 +284,15 @@ function validateForm() {
   if (startEl.value && dueEl.value && startEl.value > dueEl.value) { fieldError('startError', 'Эхлэх хугацаа дуусахаас хойно байж болохгүй'); ok = false; }
   if (!Number.isInteger(max) || max < 1 || max > 100) { fieldError('maxError', 'Авах оноо 1-100 хоорондын бүхэл тоо'); ok = false; }
   if (fileEl.files[0] && fileEl.files[0].size > MAX_FILE) { fieldError('fileError', 'Файл 5MB-аас бага байх ёстой'); ok = false; }
+
   return ok;
 }
 
-// Форм илгээх: шалгаад зөв бол POST (нэмэх) эсвэл PUT (засах) хийнэ
 form.addEventListener('submit', async (e) => {
   e.preventDefault();
   clearErrors();
   if (!validateForm()) return;
+
   const fd = new FormData();
   fd.append('course_id', formCourseEl.value);
   fd.append('week', weekEl.value);
@@ -261,6 +302,7 @@ form.addEventListener('submit', async (e) => {
   fd.append('due_date', dueEl.value);
   fd.append('max_score', maxEl.value);
   if (fileEl.files[0]) fd.append('file', fileEl.files[0]);
+
   const editing = Boolean(idEl.value);
   try {
     await api(editing ? '/api/assignments/' + idEl.value : '/api/assignments', {
@@ -270,27 +312,24 @@ form.addEventListener('submit', async (e) => {
     notify(editing ? 'Хадгалагдлаа' : 'Даалгавар нэмэгдлээ');
     resetForm();
     await load();
-  } catch (err) { formErrorEl.textContent = err.message; }
+  } catch (err) {
+    formErrorEl.textContent = err.message;
+  }
 });
 
 cancelBtn.addEventListener('click', resetForm);
 
-// Хайлтыг бичиж дууссаны дараа 300мс хүлээгээд илгээнэ
 let timer;
-searchEl.addEventListener('input', () => {
-  clearTimeout(timer);
-  timer = setTimeout(load, 300);
-});
+searchEl.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(load, 300); });
 courseFilterEl.addEventListener('change', load);
 sortEl.addEventListener('change', load);
 
-// Эхлүүлэх
 (async function init() {
   if (!Auth.getToken()) {
     setStatus('Даалгавруудыг харахын тулд нэвтэрнэ үү.');
     return;
   }
   await loadLookups();
-  panel.hidden = !Auth.hasRole('teacher', 'admin');
+  panel.hidden = !Auth.hasRole('teacher');
   load();
 })();

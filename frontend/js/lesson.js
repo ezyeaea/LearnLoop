@@ -1,4 +1,4 @@
-// Даалгаврын дэлгэрэнгүй: багшийн оруулсан мэдээлэл, оюутны илгээлт, оноо, сэтгэгдэл
+// Даалгаврын дэлгэрэнгүй: багшийн оруулсан мэдээлэл, оюутны илгээлт, оноо, сэтгэгдэл, асуулт
 const lessonId = Number(new URLSearchParams(location.search).get('id'));
 const me = Auth.getUser();
 const MAX_FILE = 5 * 1024 * 1024;
@@ -18,6 +18,12 @@ const cancelBtn = document.getElementById('cancelBtn');
 let assignment = null;
 let mySub = null;
 let editing = false;
+
+// Өнөөдрийн огноо YYYY-MM-DD
+function today() { return new Date().toLocaleDateString('en-CA'); }
+
+// Даалгаврын хугацаа дууссан эсэх
+function isClosed() { return Boolean(assignment) && assignment.due_date < today(); }
 
 // Төлвийн мэдээлэл харуулна
 function setStatus(text, isError = false) {
@@ -67,15 +73,18 @@ function renderSubmission(comments) {
     subEl.append(p);
   }
 
-  const row = el('div', 'row');
-  const edit = el('button', null, 'Засах');
-  edit.type = 'button';
-  edit.addEventListener('click', startEdit);
-  const del = el('button', 'danger', 'Устгах');
-  del.type = 'button';
-  del.addEventListener('click', removeSubmission);
-  row.append(edit, del);
-  subEl.append(row);
+  // Хугацаа дуусаагүй үед л засах, устгах боломжтой
+  if (!isClosed()) {
+    const row = el('div', 'row');
+    const edit = el('button', null, 'Засах');
+    edit.type = 'button';
+    edit.addEventListener('click', startEdit);
+    const del = el('button', 'danger', 'Устгах');
+    del.type = 'button';
+    del.addEventListener('click', removeSubmission);
+    row.append(edit, del);
+    subEl.append(row);
+  }
 }
 
 // Форм харуулах эсэх, засах горим
@@ -156,15 +165,60 @@ async function loadStudent() {
   mySub = subs[0] || null;
   const comments = mySub ? await api('/api/comments?submission=' + mySub.id) : [];
   renderSubmission(comments);
-  showForm(!mySub, false);
+  showForm(!mySub && !isClosed(), false);
+  if (!mySub && isClosed()) setStatus('Дуусах хугацаа өнгөрсөн тул илгээх боломжгүй', true);
+  else setStatus('');
 }
 
-// Багш, админд илгээлтүүд рүү холбоос харуулна
+// Багш, админд хугацааны төлөв, илгээлт ба асуулт руу холбоос харуулна
 function renderStaff() {
-  const link = el('a', 'link', 'Энэ даалгаврын илгээлтүүд →');
+  infoEl.append(isClosed()
+    ? el('p', 'overdue', 'Хугацаа дууссан. Оноо өгөх боломжтой')
+    : el('p', 'meta', 'Хугацаа дуусаагүй. Оноог дуусах хугацаанаас хойш өгнө'));
+  const link = el('a', 'link', 'Илгээлтүүд, оноо өгөх →');
   link.href = 'submissions.html?assignment=' + lessonId;
-  infoEl.append(link);
+  const q = el('a', 'link', 'Асуултууд →');
+  q.href = 'questions.html?assignment=' + lessonId;
+  infoEl.append(link, q);
 }
+
+// Оюутны асуулт ба багшийн хариултыг харуулна
+async function loadQuestions() {
+  const list = await api('/api/questions?assignment=' + lessonId);
+  const box = document.getElementById('myQuestions');
+  box.replaceChildren();
+  for (const q of list) {
+    const item = el('div', 'comments');
+    item.append(el('p', 'content', 'Асуулт: ' + q.question), el('p', 'meta', q.created_at));
+    if (q.answer) {
+      const p = el('p', 'comment');
+      p.append(el('strong', null, (q.answered_by || 'Багш') + ': '), document.createTextNode(q.answer));
+      item.append(p);
+    } else {
+      item.append(el('p', 'meta', 'Хариу хүлээж байна'));
+    }
+    box.append(item);
+  }
+}
+
+// Асуулт илгээх форм
+document.getElementById('askForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const questionEl = document.getElementById('question');
+  const errEl = document.getElementById('questionError');
+  const askErr = document.getElementById('askError');
+  errEl.textContent = '';
+  askErr.textContent = '';
+  const text = questionEl.value.trim();
+  if (!text) { errEl.textContent = 'Асуултаа бичнэ үү'; return; }
+  if (text.length > 1000) { errEl.textContent = 'Асуулт 1000 тэмдэгтээс бага байх ёстой'; return; }
+  try {
+    await api('/api/questions', { method: 'POST', body: JSON.stringify({ assignment_id: lessonId, question: text }) });
+    notify('Асуулт илгээгдлээ');
+    questionEl.value = '';
+    await loadQuestions();
+  } catch (err) { askErr.textContent = err.message; }
+});
 
 // Эхлүүлэх
 (async function init() {
@@ -172,6 +226,12 @@ function renderStaff() {
   try {
     assignment = await api('/api/assignments/' + lessonId);
     renderInfo(assignment);
-    if (Auth.hasRole('student')) await loadStudent(); else renderStaff();
+    if (Auth.hasRole('student')) {
+      await loadStudent();
+      document.getElementById('askPanel').hidden = false;
+      await loadQuestions();
+    } else {
+      renderStaff();
+    }
   } catch (err) { setStatus(err.message, true); }
 })();

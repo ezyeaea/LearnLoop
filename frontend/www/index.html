@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="mn">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Learn Loop</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="logo" href="index.html"><span class="logo-mark">L</span>Learn Loop</a>
+    <nav>
+      <a href="index.html">Хичээлүүд</a>
+      <a href="assignments.html">Даалгаврууд</a>
+      <a href="submissions.html">Илгээлтүүд</a>
+    </nav>
+    <div id="authBar"></div>
+  </header>
+
+  <!-- Нэвтрээгүй үед: төслийн нэр ба нэвтрэх форм -->
+  <section class="hero guest-only">
+    <div class="hero-inner">
+      <span class="badge">Даалгавар · Сэтгэгдэл · Үнэлгээ</span>
+      <h1>Learn Loop</h1>
+      <div id="heroAuth"></div>
+    </div>
+  </section>
+
+  <main class="authed-only">
+    <h2 id="welcome" class="welcome"></h2>
+    <p id="notice" role="alert"></p>
+
+    <!-- Оюутны нүүр -->
+    <section id="studentHome" hidden>
+      <div class="stats" id="stats"></div>
+      <h2>Миний хичээлүүд</h2>
+      <div class="toolbar">
+        <input id="search" type="search" placeholder="Хичээл хайх...">
+        <select id="sort">
+          <option value="id">Эрэмбэ: анхны</option>
+          <option value="name">Нэрээр</option>
+          <option value="credit">Кредитээр</option>
+        </select>
+      </div>
+      <p id="status" role="status"></p>
+      <div id="list" class="grid"></div>
+    </section>
+
+   <!-- Багшийн нүүр -->
+    <section id="teacherHome" hidden>
+      <div class="panel">
+        <h3>Өөрийн хичээлээ сонгох</h3>
+        <select id="teacherCourseSelect">
+          <option value="">-- Хичээл сонгох --</option>
+        </select>
+        <p id="teacherCourseStatus" class="meta" role="status"></p>
+      </div>
+
+      <h2>Хугацаа дууссан даалгаврууд</h2>
+      <p id="tStatus" role="status"></p>
+      <div id="closedList" class="stack"></div>
+    </section>
+
+    <!-- Админы нүүр -->
+    <section id="adminHome" hidden>
+      <div class="stats" id="adminStats"></div>
+      <div class="big-cards">
+        <a class="big-card" href="admin.html"><span class="label">Хичээл хуваарилах</span><span class="value">→</span></a>
+        <a class="big-card" href="assignments.html"><span class="label">Бүх даалгавар</span><span class="value">→</span></a>
+        <a class="big-card" href="questions.html"><span class="label">Бүх асуулт</span><span class="value">→</span></a>
+      </div>
+    </section>
+  </main>
+
+  <script src="js/auth.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

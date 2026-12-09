@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">LearnLoop</string>
+    <string name="title_activity_main">LearnLoop</string>
+    <string name="package_name">com.learnloop.app</string>
+    <string name="custom_url_scheme">com.learnloop.app</string>
+</resources>

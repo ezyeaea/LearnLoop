@@ -28,7 +28,17 @@
 
     <section class="panel" id="info"></section>
     <section class="panel" id="mySubmission" hidden></section>
-
+    <section class="panel" id="askPanel" hidden>
+      <h2>Багшаас асуух</h2>
+      <form id="askForm" novalidate>
+        <label for="question">Асуулт</label>
+        <textarea id="question" rows="3" maxlength="1000"></textarea>
+        <span class="field-error" id="questionError"></span>
+        <div class="actions"><button type="submit">Асуулт илгээх</button></div>
+        <p class="field-error" id="askError"></p>
+      </form>
+      <div id="myQuestions"></div>
+    </section>
     <section class="panel" id="formPanel" hidden>
       <h2 id="formTitle">Даалгавар илгээх</h2>
       <form id="submitForm" novalidate>

@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="mn">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Удирдлага | Learn Loop</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="logo" href="index.html"><span class="logo-mark">L</span>Learn Loop</a>
+    <nav>
+      <a href="index.html">Хичээлүүд</a>
+      <a href="assignments.html">Даалгаврууд</a>
+      <a href="submissions.html">Илгээлтүүд</a>
+    </nav>
+    <div id="authBar"></div>
+  </header>
+
+  <main>
+    <div class="page-head"><h2>Хичээл хуваарилах</h2></div>
+    <p id="notice" role="alert"></p>
+
+    <div class="panel table-wrap">
+      <table class="tbl" id="courseTable">
+        <thead><tr><th>Хичээл</th><th>Багш</th><th>Анги</th><th></th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+
+    <section class="panel">
+      <h2>Хичээл нэмэх</h2>
+      <form id="addForm" novalidate>
+        <label for="newName">Хичээлийн нэр</label>
+        <input id="newName" type="text" maxlength="150">
+        <label for="newCredit">Кредит (1-10)</label>
+        <input id="newCredit" type="number" min="1" max="10" value="3">
+        <label for="newTeacher">Багш</label>
+        <select id="newTeacher"><option value="">Багш сонгох</option></select>
+        <label>Анги</label>
+        <div id="newClasses"></div>
+        <div class="actions"><button type="submit">Нэмэх</button></div>
+        <p class="field-error" id="addError"></p>
+      </form>
+    </section>
+
+    <div class="page-head"><h2>Хэрэглэгчид</h2></div>
+    <div class="panel table-wrap">
+      <table class="tbl" id="userTable">
+        <thead><tr><th>Нэр</th><th>И-мэйл</th><th>Үүрэг</th><th>Анги</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </main>
+
+  <script src="js/auth.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/admin.js"></script>
+</body>
+</html>

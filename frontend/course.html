@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="mn">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Хичээл | Learn Loop</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="logo" href="index.html"><span class="logo-mark">L</span>Learn Loop</a>
+    <nav>
+      <a href="index.html">Хичээлүүд</a>
+      <a href="assignments.html">Даалгаврууд</a>
+      <a href="submissions.html">Илгээлтүүд</a>
+    </nav>
+    <div id="authBar"></div>
+  </header>
+
+  <main>
+    <div class="page-head">
+      <div>
+        <h2 id="courseTitle">Хичээл</h2>
+        <p id="courseMeta" class="meta"></p>
+      </div>
+      <a class="back" href="index.html">&lt;&lt; Буцах</a>
+    </div>
+
+    <p id="notice" role="alert"></p>
+    <p id="status" role="status"></p>
+
+    <!-- Багш: сэдэв нэмэх -->
+    <section class="panel" id="topicPanel" hidden>
+      <h2>Сэдэв нэмэх</h2>
+      <form id="topicForm" novalidate>
+        <label for="tWeek">Долоо хоног (1-16)</label>
+        <input id="tWeek" type="number" min="1" max="16">
+        <label for="tTitle">Сэдвийн нэр</label>
+        <input id="tTitle" type="text" maxlength="200">
+        <label for="tDesc">Тайлбар</label>
+        <textarea id="tDesc" rows="3" maxlength="2000"></textarea>
+        <label for="tStart">Эхлэх хугацаа</label>
+        <input id="tStart" type="date">
+        <label for="tDue">Дуусах хугацаа</label>
+        <input id="tDue" type="date">
+        <label for="tMax">Нийт авах оноо (1-100)</label>
+        <input id="tMax" type="number" min="1" max="100" value="100">
+        <label for="tFile">Даалгаврын файл (заавал биш)</label>
+        <input id="tFile" type="file">
+        <div class="actions"><button type="submit">Сэдэв нэмэх</button></div>
+        <p class="field-error" id="topicError"></p>
+      </form>
+    </section>
+
+    <div class="course-layout">
+      <section id="weeks"></section>
+      <aside>
+        <div class="side-box" id="scoreBox" hidden></div>
+        <div class="side-box" id="commentBox" hidden></div>
+      </aside>
+    </div>
+
+    <!-- Багш: анги сонгоод сурагчдын нэр, оноог харах -->
+    <section class="panel" id="studentsPanel" hidden>
+      <h2>Сурагчдын нэрс</h2>
+      <label for="classSelect">Анги ▽</label>
+      <select id="classSelect"><option value="">Анги сонгох</option></select>
+      <div class="table-wrap">
+        <table class="tbl" id="studentsTable" hidden>
+          <thead><tr><th>Нэр</th><th>И-мэйл</th><th>Илгээсэн</th><th>Авсан оноо / нийт</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <p id="studentsStatus" class="meta"></p>
+    </section>
+  </main>
+
+  <script src="js/auth.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/course.js"></script>
+</body>
+</html>

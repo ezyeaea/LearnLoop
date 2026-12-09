@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="mn">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Даалгаврууд — Learn Loop</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="logo" href="index.html"><span class="logo-mark">L</span>Learn Loop</a>
+    <nav>
+      <a href="index.html">Хичээлүүд</a>
+      <a href="assignments.html">Даалгаврууд</a>
+      <a href="submissions.html">Илгээлтүүд</a>
+    </nav>
+    <div id="authBar"></div>
+  </header>
+
+  <main class="authed-only">
+    <div class="page-head">
+      <h2>Даалгаврууд</h2>
+      <a class="back" href="index.html">← Нүүр</a>
+    </div>
+
+    <p id="notice" role="alert"></p>
+
+    <section class="panel" id="addPanel" hidden>
+      <h2 id="formTitle">Даалгавар нэмэх</h2>
+      <form id="assignmentForm" novalidate>
+        <input type="hidden" id="assignmentId">
+
+        <label>Хичээл
+          <select id="formCourse">
+            <option value="">-- Хичээл сонгох --</option>
+          </select>
+          <span class="field-error" id="courseError"></span>
+        </label>
+
+        <label>Долоо хоног (1-16)
+          <input id="week" type="number" min="1" max="16" placeholder="1">
+          <span class="field-error" id="weekError"></span>
+        </label>
+
+        <label>Сэдвийн нэр
+          <input id="title" type="text" maxlength="200" placeholder="Даалгаврын нэр">
+          <span class="field-error" id="titleError"></span>
+        </label>
+
+        <label>Тайлбар
+          <textarea id="description" rows="3" maxlength="2000" placeholder="Нэмэлт тайлбар..."></textarea>
+          <span class="field-error" id="descError"></span>
+        </label>
+
+        <label>Эхлэх хугацаа
+          <input id="startDate" type="date">
+          <span class="field-error" id="startError"></span>
+        </label>
+
+        <label>Дуусах хугацаа
+          <input id="dueDate" type="date">
+          <span class="field-error" id="dueError"></span>
+        </label>
+
+        <label>Нийт авах оноо (1-100)
+          <input id="maxScore" type="number" min="1" max="100" value="10">
+          <span class="field-error" id="maxError"></span>
+        </label>
+
+        <label>Файл (PDF, зураг, баримт — хамгийн ихдээ 5MB)
+          <input id="file" type="file">
+          <span class="field-error" id="fileError"></span>
+        </label>
+
+        <div class="actions">
+          <button type="submit" id="submitBtn">Нэмэх</button>
+          <button type="button" class="secondary" id="cancelBtn" hidden>Болих</button>
+        </div>
+
+        <p class="field-error" id="formError"></p>
+      </form>
+    </section>
+
+    <div class="toolbar">
+      <input id="search" type="search" placeholder="Даалгавар хайх...">
+      <select id="courseFilter">
+        <option value="">Бүх хичээл</option>
+      </select>
+      <select id="sort">
+        <option value="id">Эрэмбэ: анхны</option>
+        <option value="due_date">Дуусах хугацаагаар</option>
+        <option value="week">Долоо хоногоор</option>
+      </select>
+    </div>
+
+    <p id="status" role="status"></p>
+    <div id="list" class="grid"></div>
+  </main>
+
+  <script src="js/auth.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/assignments.js"></script>
+</body>
+</html>
