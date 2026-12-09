@@ -244,7 +244,10 @@ function buildAuthForm() {
 
   // Сервер рүү хүсэлт илгээнэ
   async function send(path, payload) {
-    const res = await fetch('http://192.168.137.44:3000/api/' + path, {
+    // API хаяг api.js-ээс авна. api.js ачаалагдаагүй бол энэ хуудасны origin
+    const base = typeof API_BASE !== 'undefined' ? API_BASE : location.origin;
+
+    const res = await fetch(base + '/api/' + path, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json'

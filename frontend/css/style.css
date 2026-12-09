@@ -398,3 +398,134 @@ details.week summary { cursor: pointer; font-weight: 600; }
   margin-top: auto;
   padding-top: 12px;
 }
+/* ========== Харагдах байдлын сайжруулалт ========== */
+
+/* Дээд цэс гүйлгэхэд дээрээ үлдэнэ */
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  background: var(--bg);
+}
+
+/* Картууд: зөөлөн сүүдэр, дээшээ өргөгдөх эффект */
+.card,
+.stat,
+.panel,
+.side-box,
+.big-card,
+.week-box,
+details.week {
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .12);
+  transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease;
+}
+.card:hover,
+.big-card:hover,
+.stat:hover {
+  transform: translateY(-3px);
+  border-color: var(--accent);
+  box-shadow: var(--shadow);
+}
+.panel:hover,
+.side-box:hover {
+  border-color: var(--accent);
+}
+
+/* Картын гарчиг, хоорондын зай */
+.card h3 { line-height: 1.3; }
+.card .meta { opacity: .9; }
+.card .link { transition: transform .15s ease; }
+.card .link:hover { transform: translateX(3px); text-decoration: none; }
+
+/* Статистик картын тоо томруулсан, цэвэрхэн */
+.stat .value { font-size: 42px; font-weight: 600; letter-spacing: -1px; }
+.stat.accent { box-shadow: 0 10px 30px var(--hero-glow); }
+
+/* Хуудасны гарчигт тод зураас */
+main h2 { font-weight: 600; letter-spacing: -.2px; }
+.page-head h2 {
+  padding-left: 12px;
+  border-left: 4px solid var(--accent);
+}
+
+/* Товчнууд: дарахад жижгэрнэ, фокус тод харагдана */
+button { transition: transform .12s ease, filter .15s ease, background-color .15s ease, border-color .15s ease; }
+button:active { transform: scale(.96); }
+button:focus-visible,
+a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Оруулах талбарын фокус зөөлөн гэрэлтэнэ */
+input:focus, select:focus, textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--hero-glow);
+}
+
+/* Мэдэгдэл: капсул хэлбэртэй */
+#notice:not(:empty) {
+  display: inline-block;
+  padding: 8px 16px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--panel);
+}
+#notice.error:not(:empty) {
+  border-color: var(--danger-line);
+  background: var(--danger-bg);
+}
+#status:not(:empty) {
+  padding: 10px 0;
+}
+
+/* Хүснэгт: мөр дээр хулгана очиход тодрох */
+table.tbl tbody tr { transition: background-color .15s ease; }
+table.tbl tbody tr:hover { background: var(--card); }
+table.tbl th {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: .5px;
+}
+
+/* Долоо хоногийн блок */
+.week-box:hover,
+details.week:hover { border-color: var(--accent); }
+details.week[open] { border-color: var(--accent); }
+details.week summary { padding: 2px 0; }
+.lesson-row { transition: background-color .15s ease; }
+
+/* Хажуугийн самбарыг гүйлгэхэд дагана */
+@media (min-width: 901px) {
+  .course-layout > aside,
+  .course-layout .side-box:first-child { position: sticky; top: 86px; }
+}
+
+/* Нүүр хуудасны товч гэрэлтэнэ */
+.hero button {
+  box-shadow: 0 8px 30px var(--hero-glow);
+  transition: transform .15s ease, box-shadow .15s ease, filter .15s ease;
+}
+.hero button:hover { transform: translateY(-2px); }
+.auth-inline { box-shadow: var(--shadow); }
+
+/* Хүснэгт болон том контентийг утсан дээр хүрээнээс гаргахгүй */
+@media (max-width: 640px) {
+  main { padding: 4px 14px 32px; }
+  .stat .value { font-size: 34px; }
+  .card .inline { flex-wrap: wrap; }
+  .card .inline textarea { flex: 1 1 100%; }
+  table.tbl th, table.tbl td { padding: 8px 6px; font-size: 13px; }
+}
+
+/* Гүйлгэх зурвас */
+* { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: var(--line); border-radius: 999px; }
+::-webkit-scrollbar-thumb:hover { background: var(--accent-sub); }
+
+/* Хөдөлгөөнийг хүсэхгүй хэрэглэгчид анимацийг унтраана */
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; animation: none !important; }
+}

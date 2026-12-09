@@ -1,5 +1,8 @@
 ﻿{
   "appId": "com.learnloop.app",
   "appName": "LearnLoop",
-  "webDir": "www"
+  "webDir": "www",
+  "server": {
+    "cleartext": true
+  }
 }

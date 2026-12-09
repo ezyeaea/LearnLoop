@@ -1,11 +1,15 @@
-
 // Илгээлтийн CRUD route-ууд (файл, сэтгэгдэлтэй, хугацаа шалгадаг)
 
 const express = require('express');
 const pool = require('../db');
 const { authenticate, requireRole } = require('../middleware/auth');
 const { upload, removeFile } = require('../middleware/upload');
-const { teachesSubmission } = require('../permissions');
+const {
+  teachesSubmission,
+  enrolledInCourse,
+  canReadSubmission,
+  MY_COURSE_IDS_SQL
+} = require('../permissions');
 
 const router = express.Router();
 
@@ -85,19 +89,29 @@ function readContent(req) {
 
 // GET /api/submissions
 // (?assignment=, ?student=, ?q= хайлт, ?sort= эрэмбэ)
-router.get('/', async (req, res) => {
+// Оюутан өөрийнхөө, багш өөрийн хичээлийнхийг, admin бүгдийг харна
+router.get('/', authenticate, async (req, res) => {
   try {
     const where = [];
     const params = [];
 
+    if (req.user.role === 'student') {
+      where.push('s.student_id = ?');
+      params.push(req.user.id);
+    } else {
+      if (req.user.role === 'teacher') {
+        where.push('a.course_id IN ' + MY_COURSE_IDS_SQL);
+        params.push(req.user.id);
+      }
+      if (req.query.student) {
+        where.push('s.student_id = ?');
+        params.push(req.query.student);
+      }
+    }
+
     if (req.query.assignment) {
       where.push('s.assignment_id = ?');
       params.push(req.query.assignment);
-    }
-
-    if (req.query.student) {
-      where.push('s.student_id = ?');
-      params.push(req.query.student);
     }
 
     if (req.query.q) {
@@ -115,7 +129,6 @@ router.get('/', async (req, res) => {
       ' ORDER BY ' + orderBy;
 
     const [rows] = await pool.query(sql, params);
-
     res.json(rows);
   } catch (err) {
     handleError(res, err);
@@ -124,17 +137,19 @@ router.get('/', async (req, res) => {
 
 // GET /api/submissions/:id
 // Нэг илгээлтийн мэдээлэл
-router.get('/:id', async (req, res) => {
+router.get('/:id', authenticate, async (req, res) => {
   try {
+    if (!(await canReadSubmission(req.params.id, req.user))) {
+      return res.status(404).json({ error: 'Олдсонгүй' });
+    }
+
     const [rows] = await pool.query(
       SELECT_SQL + ' WHERE s.id = ?',
       [req.params.id]
     );
 
     if (rows.length === 0) {
-      return res.status(404).json({
-        error: 'Олдсонгүй'
-      });
+      return res.status(404).json({ error: 'Олдсонгүй' });
     }
 
     res.json(rows[0]);
@@ -157,36 +172,21 @@ router.post(
     const file = req.file ? req.file.filename : null;
 
     if (!Number.isInteger(assignmentId) || assignmentId < 1) {
-      return fail(
-        req,
-        res,
-        400,
-        'assignment_id бүхэл тоо байх ёстой'
-      );
+      return fail(req, res, 400, 'assignment_id бүхэл тоо байх ёстой');
     }
 
     if (content.length > 5000) {
-      return fail(
-        req,
-        res,
-        400,
-        'Сэтгэгдэл 5000 тэмдэгтээс бага байх ёстой'
-      );
+      return fail(req, res, 400, 'Сэтгэгдэл 5000 тэмдэгтээс бага байх ёстой');
     }
 
     if (!content && !file) {
-      return fail(
-        req,
-        res,
-        400,
-        'Файл оруулах эсвэл сэтгэгдэл бичнэ үү'
-      );
+      return fail(req, res, 400, 'Файл оруулах эсвэл сэтгэгдэл бичнэ үү');
     }
 
     try {
-      // Дуусах хугацаа өнгөрсөн эсэхийг шалгана
+      // Даалгавар байгаа эсэх, оюутны анги тохирох эсэх, хугацаа өнгөрсөн эсэхийг шалгана
       const [asg] = await pool.query(
-        'SELECT (due_date < CURDATE()) AS closed FROM assignments WHERE id = ?',
+        'SELECT course_id, (due_date < CURDATE()) AS closed FROM assignments WHERE id = ?',
         [assignmentId]
       );
 
@@ -194,13 +194,12 @@ router.post(
         return fail(req, res, 400, 'Даалгавар олдсонгүй');
       }
 
+      if (!(await enrolledInCourse(asg[0].course_id, req.user.id))) {
+        return fail(req, res, 403, 'Энэ хичээл таны ангид хамаарахгүй байна');
+      }
+
       if (asg[0].closed) {
-        return fail(
-          req,
-          res,
-          400,
-          'Дуусах хугацаа өнгөрсөн тул илгээх боломжгүй'
-        );
+        return fail(req, res, 400, 'Дуусах хугацаа өнгөрсөн тул илгээх боломжгүй');
       }
 
       const [result] = await pool.query(
@@ -234,12 +233,7 @@ router.put(
     const content = readContent(req);
 
     if (content.length > 5000) {
-      return fail(
-        req,
-        res,
-        400,
-        'Сэтгэгдэл 5000 тэмдэгтээс бага байх ёстой'
-      );
+      return fail(req, res, 400, 'Сэтгэгдэл 5000 тэмдэгтээс бага байх ёстой');
     }
 
     try {
@@ -259,34 +253,17 @@ router.put(
       }
 
       if (found[0].student_id !== req.user.id) {
-        return fail(
-          req,
-          res,
-          403,
-          'Та зөвхөн өөрийн илгээлтийг засаж болно'
-        );
+        return fail(req, res, 403, 'Та зөвхөн өөрийн илгээлтийг засаж болно');
       }
 
       if (found[0].closed) {
-        return fail(
-          req,
-          res,
-          400,
-          'Дуусах хугацаа өнгөрсөн тул засах боломжгүй'
-        );
+        return fail(req, res, 400, 'Дуусах хугацаа өнгөрсөн тул засах боломжгүй');
       }
 
-      const file = req.file
-        ? req.file.filename
-        : found[0].file_path;
+      const file = req.file ? req.file.filename : found[0].file_path;
 
       if (!content && !file) {
-        return fail(
-          req,
-          res,
-          400,
-          'Файл оруулах эсвэл сэтгэгдэл бичнэ үү'
-        );
+        return fail(req, res, 400, 'Файл оруулах эсвэл сэтгэгдэл бичнэ үү');
       }
 
       await pool.query(
@@ -347,9 +324,7 @@ router.put(
       );
 
       if (found.length === 0) {
-        return res.status(404).json({
-          error: 'Олдсонгүй'
-        });
+        return res.status(404).json({ error: 'Олдсонгүй' });
       }
 
       if (!(await teachesSubmission(req.params.id, req.user.id))) {
@@ -407,24 +382,16 @@ router.delete(
       );
 
       if (found.length === 0) {
-        return res.status(404).json({
-          error: 'Олдсонгүй'
-        });
+        return res.status(404).json({ error: 'Олдсонгүй' });
       }
 
-      if (
-        req.user.role !== 'admin' &&
-        found[0].student_id !== req.user.id
-      ) {
+      if (req.user.role !== 'admin' && found[0].student_id !== req.user.id) {
         return res.status(403).json({
           error: 'Та зөвхөн өөрийн илгээлтийг устгаж болно'
         });
       }
 
-      if (
-        req.user.role !== 'admin' &&
-        found[0].closed
-      ) {
+      if (req.user.role !== 'admin' && found[0].closed) {
         return res.status(400).json({
           error: 'Дуусах хугацаа өнгөрсөн тул устгах боломжгүй'
         });
@@ -437,9 +404,7 @@ router.delete(
 
       removeFile(found[0].file_path);
 
-      res.json({
-        message: 'Устгагдлаа'
-      });
+      res.json({ message: 'Устгагдлаа' });
     } catch (err) {
       handleError(res, err);
     }

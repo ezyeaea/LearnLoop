@@ -2,8 +2,9 @@
 const express = require('express');
 const pool = require('../db');
 const { authenticate, requireRole } = require('../middleware/auth');
-const { teachesAssignment } = require('../permissions');
+const { teachesAssignment, enrolledInCourse } = require('../permissions');
 const router = express.Router();
+
 const SELECT_SQL = `SELECT q.id, q.assignment_id, a.title AS assignment, a.week, a.course_id, c.name AS course,
                            q.student_id, u.username AS student, q.question, q.answer,
                            ab.username AS answered_by,
@@ -44,9 +45,20 @@ router.post('/', authenticate, requireRole('student'), async (req, res) => {
   const body = req.body || {};
   const assignmentId = Number(body.assignment_id);
   const question = typeof body.question === 'string' ? body.question.trim() : '';
-  if (!Number.isInteger(assignmentId) || assignmentId < 1) return res.status(400).json({ error: 'assignment_id бүхэл тоо байх ёстой' });
-  if (!question || question.length > 1000) return res.status(400).json({ error: 'Асуулт заавал бөгөөд 1000 тэмдэгтээс бага байх ёстой' });
+  if (!Number.isInteger(assignmentId) || assignmentId < 1) {
+    return res.status(400).json({ error: 'assignment_id бүхэл тоо байх ёстой' });
+  }
+  if (!question || question.length > 1000) {
+    return res.status(400).json({ error: 'Асуулт заавал бөгөөд 1000 тэмдэгтээс бага байх ёстой' });
+  }
   try {
+    // Оюутан зөвхөн өөрийн ангийн хичээлийн даалгавар дээр асууна
+    const [asg] = await pool.query('SELECT course_id FROM assignments WHERE id = ?', [assignmentId]);
+    if (asg.length === 0) return res.status(404).json({ error: 'Даалгавар олдсонгүй' });
+    if (!(await enrolledInCourse(asg[0].course_id, req.user.id))) {
+      return res.status(403).json({ error: 'Энэ хичээл таны ангид хамаарахгүй байна' });
+    }
+
     const [result] = await pool.query(
       'INSERT INTO questions (assignment_id, student_id, question) VALUES (?, ?, ?)',
       [assignmentId, req.user.id, question]
@@ -59,7 +71,9 @@ router.post('/', authenticate, requireRole('student'), async (req, res) => {
 // PUT /api/questions/:id/answer  багш өөрийн хичээлийн асуултад хариулна (дахин илгээвэл хариуг засна)
 router.put('/:id/answer', authenticate, requireRole('teacher'), async (req, res) => {
   const answer = typeof (req.body || {}).answer === 'string' ? req.body.answer.trim() : '';
-  if (!answer || answer.length > 2000) return res.status(400).json({ error: 'Хариулт заавал бөгөөд 2000 тэмдэгтээс бага байх ёстой' });
+  if (!answer || answer.length > 2000) {
+    return res.status(400).json({ error: 'Хариулт заавал бөгөөд 2000 тэмдэгтээс бага байх ёстой' });
+  }
   try {
     const [found] = await pool.query('SELECT assignment_id FROM questions WHERE id = ?', [req.params.id]);
     if (found.length === 0) return res.status(404).json({ error: 'Олдсонгүй' });

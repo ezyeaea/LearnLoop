@@ -37,4 +37,46 @@ async function teachesSubmission(submissionId, userId) {
   return rows.length > 0;
 }
 
-module.exports = { teachesCourse, teachesAssignment, teachesSubmission };
+// Оюутан (users.id) уг хичээлийн ангид харьяалагддаг уу
+async function enrolledInCourse(courseId, userId) {
+  const [rows] = await pool.query(
+    `SELECT 1 FROM course_classes cc
+     JOIN users u ON u.class_id = cc.class_id
+     WHERE cc.course_id = ? AND u.id = ?`,
+    [courseId, userId]
+  );
+  return rows.length > 0;
+}
+
+// Хэрэглэгч уг даалгаврыг харах эрхтэй юу
+async function canReadAssignment(assignmentId, user) {
+  if (user.role === 'admin') return true;
+  if (user.role === 'teacher') return teachesAssignment(assignmentId, user.id);
+  const [rows] = await pool.query('SELECT course_id FROM assignments WHERE id = ?', [assignmentId]);
+  return rows.length > 0 && enrolledInCourse(rows[0].course_id, user.id);
+}
+
+// Хэрэглэгч уг илгээлтийг харах эрхтэй юу (өөрийн илгээлт, өөрийн хичээлийнх, admin)
+async function canReadSubmission(submissionId, user) {
+  if (user.role === 'admin') return true;
+  if (user.role === 'teacher') return teachesSubmission(submissionId, user.id);
+  const [rows] = await pool.query(
+    'SELECT 1 FROM submissions WHERE id = ? AND student_id = ?',
+    [submissionId, user.id]
+  );
+  return rows.length > 0;
+}
+
+// Багшийн заадаг хичээлүүдийн id-г буцаах SQL хэсэг (параметр: users.id)
+const MY_COURSE_IDS_SQL =
+  '(SELECT c.id FROM courses c JOIN teachers t ON t.id = c.teacher_id WHERE t.user_id = ?)';
+
+module.exports = {
+  teachesCourse,
+  teachesAssignment,
+  teachesSubmission,
+  enrolledInCourse,
+  canReadAssignment,
+  canReadSubmission,
+  MY_COURSE_IDS_SQL
+};

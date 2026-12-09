@@ -4,21 +4,26 @@ const express = require('express');
 const cors = require('cors');
 require('dotenv').config();
 
+process.on('uncaughtException', (e) => console.error('Алдаа:', e));
+process.on('unhandledRejection', (e) => console.error('Алдаа:', e));
+
 const app = express();
-app.use(cors());
+
+const origins = (process.env.CORS_ORIGIN || '').split(',').map((s) => s.trim()).filter(Boolean);
+if (origins.length === 0) console.warn('АНХААРУУЛГА: CORS_ORIGIN тохируулаагүй тул бүх origin зөвшөөрөгдөж байна');
+app.use(cors(origins.length ? { origin: origins } : undefined));
 app.use(express.json());
+
+// Нууц эсвэл шаардлагагүй файлуудыг (мобайл төсөл, тохиргоо) нийтэд өгөхгүй
+app.use((req, res, next) => {
+  if (/^\/(android|ios|node_modules)(\/|$)|^\/(package(-lock)?\.json|capacitor\.config\.json)$/i.test(req.path)) {
+    return res.status(404).end();
+  }
+  next();
+});
 
 // frontend хавтсыг статик файлаар үйлчилнэ
 app.use(express.static(path.join(__dirname, '../frontend')));
-
-// Оруулсан файлууд (PDF болон зургийг хөтөч дээр шууд нээж харна, бусад нь татагдана)
-app.use('/uploads', express.static(path.join(__dirname, 'uploads'), {
-  setHeaders: (res, filePath) => {
-    res.setHeader('X-Content-Type-Options', 'nosniff');
-    const inline = /\.(pdf|png|jpe?g)$/i.test(filePath);
-    res.setHeader('Content-Disposition', inline ? 'inline' : 'attachment');
-  }
-}));
 
 // Серверийн төлөв шалгах route
 app.get('/api/health', (req, res) => res.json({ status: 'ok' }));
@@ -33,7 +38,18 @@ app.use('/api/assignments', require('./routes/assignments'));
 app.use('/api/submissions', require('./routes/submissions'));
 app.use('/api/comments', require('./routes/comments'));
 app.use('/api/questions', require('./routes/questions'));
+app.use('/api/files', require('./routes/files'));
 
-app.listen(process.env.PORT || 3000, () => {
-  console.log('Server ажиллаж байна: http://localhost:' + (process.env.PORT || 3000));
+const PORT = process.env.PORT || 3000;
+const server = app.listen(PORT, () => {
+  console.log('Server ажиллаж байна: http://localhost:' + PORT);
+});
+
+server.on('error', (err) => {
+  if (err.code === 'EADDRINUSE') {
+    console.error('Сервер асаж чадсангүй: порт ' + PORT + ' өөр програмд эзлэгдсэн байна');
+  } else {
+    console.error('Сервер асаж чадсангүй:', err.message);
+  }
+  process.exit(1);
 });
