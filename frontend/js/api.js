@@ -71,3 +71,42 @@ function fileLink(name, text) {
   });
   return a;
 }
+
+// Төлвийн шошго (badge) үүсгэнэ. kind: ok | warn | danger | info | (хоосон = саарал)
+function badge(text, kind) {
+  return el('span', 'badge' + (kind ? ' ' + kind : ''), text);
+}
+
+// Хэд хэдэн шошгыг нэг мөрөнд цуглуулна. items: [[текст, kind], ...]
+function badgeRow(items) {
+  const row = el('div', 'badges');
+  for (const [text, kind] of items) row.append(badge(text, kind));
+  return row;
+}
+
+// Хуудас бүрт ижил "← Буцах" товч байрлуулна.
+// Хуудсанд өөрийн буцах холбоос (a.back эсвэл #backLink) байвал түүнийг ижил хэлбэр, ижил байрлалд аваачна
+(function unifyBackButton() {
+  const page = location.pathname.split('/').pop() || 'index.html';
+  if (page === 'index.html') return;
+  const main = document.querySelector('main');
+  if (!main || main.querySelector('.back-row')) return;
+
+  let a = main.querySelector('#backLink, a.back');
+  if (a) {
+    a.classList.add('back');
+  } else {
+    a = el('a', 'back');
+    a.href = 'index.html';
+    a.addEventListener('click', (e) => {
+      e.preventDefault();
+      if (history.length > 1 && document.referrer.startsWith(location.origin)) history.back();
+      else location.assign('index.html');
+    });
+  }
+  a.textContent = '<< Буцах';
+
+  const row = el('div', 'back-row');
+  row.append(a);
+  main.prepend(row);
+})();

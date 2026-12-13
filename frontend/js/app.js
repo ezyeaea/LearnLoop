@@ -86,50 +86,50 @@ async function initStudent() {
 }
 
 // ---------- Багш ----------
+// ---------- Багш ----------
 async function initTeacher() {
   if ($('teacherHome')) $('teacherHome').hidden = false;
   const st = $('tStatus');
-  const courseSel = $('teacherCourseSelect');
   const courseSt = $('teacherCourseStatus');
-
-  if (courseSel && !courseSel.dataset.bound) {
-    courseSel.dataset.bound = '1';
-    courseSel.addEventListener('change', () => {
-      if (courseSel.value) {
-        location.assign('course.html?id=' + courseSel.value);
-      }
-    });
-  }
 
   try {
     const o = await api('/api/teachers/overview');
     if ($('welcome')) $('welcome').textContent = 'Сайн уу, Багш ' + o.name + '!';
 
-    if (courseSel) {
-      courseSel.replaceChildren();
-      const defOpt = el('option', null, '-- Хичээл сонгох --');
-      defOpt.value = '';
-      courseSel.append(defOpt);
-
-      for (const c of (o.courses || [])) {
-        const opt = el('option', null, c.name + ' (' + c.credit + ' кр)' + (c.classes ? ' · ' + c.classes : ''));
-        opt.value = c.id;
-        courseSel.append(opt);
-      }
+    // Миний хичээлүүд: оюутны нүүртэй ижил картууд
+    if ($('teacherCourseList')) {
+      $('teacherCourseList').replaceChildren();
+      for (const c of (o.courses || [])) $('teacherCourseList').append(courseCard(c, false));
     }
+    setText(courseSt, (!o.courses || o.courses.length === 0)
+      ? 'Танд хичээл оноогоогүй байна. Админд хандана уу' : '');
 
+    // Хугацаа дууссан даалгаврууд
     if ($('closedList')) {
       $('closedList').replaceChildren();
       for (const a of (o.closed || [])) {
-        const row = el('div', 'card');
-        row.append(el('h3', null, a.course + ' · ' + a.title));
-        row.append(el('p', 'meta', a.week + '-р долоо хоног · Эхлэх: ' + (a.start_date || '-') + ' · Дуусах: ' + a.due_date));
-        row.append(el('p', a.ungraded > 0 ? 'overdue' : 'score',
-          'Илгээлт: ' + a.submitted + ' · Оноо өгөөгүй: ' + a.ungraded));
+        const card = el('div', 'card ' + (a.ungraded > 0 ? 'state-danger' : 'state-ok'));
+        card.append(el('h3', null, a.title));
+        card.append(el('p', 'meta', a.course + ' · ' + a.week + '-р долоо хоног'));
+        card.append(badgeRow([
+          a.ungraded > 0 ? ['Оноо өгөөгүй: ' + a.ungraded, 'danger'] : ['Бүгд оноотой', 'ok'],
+          ['Илгээлт: ' + a.submitted, 'info']
+        ]));
+
+        const facts = el('div', 'facts plain');
+        const addFact = (label, value) => {
+          const f = el('span', 'fact');
+          f.append(el('span', 'fact-label', label), el('strong', null, value));
+          facts.append(f);
+        };
+        addFact('Дууссан хугацаа', a.due_date);
+        if (a.start_date) addFact('Эхлэх хугацаа', a.start_date);
+        card.append(facts);
+
         const link = el('a', 'link', a.ungraded > 0 ? 'Оноо өгөх →' : 'Илгээлтүүд →');
         link.href = 'submissions.html?assignment=' + a.id;
-        row.append(link);
-        $('closedList').append(row);
+        card.append(link);
+        $('closedList').append(card);
       }
     }
 

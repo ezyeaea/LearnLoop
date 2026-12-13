@@ -117,24 +117,56 @@ async function deleteSubmission(s) {
 function renderCard(s, comments) {
   const card = el('div', 'card');
   card.append(el('h3', null, s.assignment));
+
+  // Төлвийн шошгууд: оноо, сэтгэгдэл, хугацаа
+  const isStudent = Auth.hasRole('student');
+  const tags = [];
+  tags.push(s.score === null
+    ? [isStudent ? 'Оноо хүлээж байна' : 'Оноо өгөөгүй', 'warn']
+    : [isStudent ? 'Оноо авсан' : 'Оноо өгсөн', 'ok']);
+  tags.push(comments.length > 0 ? ['Сэтгэгдэлтэй', 'info'] : ['Сэтгэгдэлгүй', '']);
+  tags.push(s.closed ? ['Хугацаа дууссан', 'danger'] : ['Хугацаа дуусаагүй', '']);
+  card.append(badgeRow(tags));
+  card.classList.add(s.score !== null ? 'state-ok' : s.closed ? 'state-danger' : 'state-warn');
+
   card.append(el('p', 'meta', s.course + ' · ' + s.week + '-р долоо хоног'));
-  card.append(el('p', 'meta', 'Оюутан: ' + s.student + ' | Илгээсэн: ' + s.submitted_at));
-  if (s.content) card.append(el('p', 'content', s.content));
+
+  // Мэдээлэл: тусдаа мөрүүдэд
+  const facts = el('div', 'facts plain');
+  const addFact = (label, value, late = false) => {
+    const f = el('span', 'fact' + (late ? ' late' : ''));
+    f.append(el('span', 'fact-label', label), el('strong', null, value));
+    facts.append(f);
+  };
+  if (!isStudent) addFact('Оюутан', s.student);
+  addFact('Илгээсэн', s.submitted_at);
+  addFact(s.closed ? 'Хугацаа дууссан' : 'Дуусах хугацаа', s.due_date, s.closed);
+  addFact('Оноо', s.score === null ? 'өгөөгүй · нийт ' + s.max_score : s.score + ' / ' + s.max_score);
+  card.append(facts);
+
+  // Илгээсэн хариу: тусдаа хайрцагт
+  if (s.content) {
+    const box = el('div', 'desc-box');
+    box.append(el('p', null, s.content));
+    card.append(box);
+  }
   if (s.file_path) card.append(fileLink(s.file_path, 'Файл татах'));
-  card.append(s.score === null
-    ? el('p', 'meta', 'Оноо өгөөгүй · Нийт авах оноо: ' + s.max_score)
-    : el('p', 'score', 'Оноо: ' + s.score + ' / ' + s.max_score));
 
   // Багшийн сэтгэгдлүүд
   const box = el('div', 'comments');
   if (comments.length === 0) box.append(el('p', 'meta', 'Сэтгэгдэл алга'));
   for (const c of comments) {
     const item = el('div', 'comment');
-    item.append(el('strong', null, c.teacher + ': '), document.createTextNode(c.comment));
-    item.append(el('span', 'meta', ' (' + c.created_at + ')'));
+    const head = el('div', 'comment-head');
+    head.append(el('strong', null, c.teacher), el('span', 'meta', c.created_at));
+    item.append(head, el('p', 'comment-text', c.comment));
     const own = Auth.hasRole('teacher') && c.teacher_user_id === me.id;
-    if (own) item.append(btn('Засах', 'mini', () => editComment(c)));
-    if (own || Auth.hasRole('admin')) item.append(btn('Устгах', 'mini danger', () => deleteComment(c)));
+    if (own || Auth.hasRole('admin')) {
+      const acts = el('div', 'comment-actions');
+      if (own) acts.append(btn('Засах', 'mini', () => editComment(c)));
+      acts.append(btn('Устгах', 'mini danger', () => deleteComment(c)));
+      item.append(acts);
+    }
     box.append(item);
   }
   card.append(box);
@@ -164,7 +196,7 @@ function renderCard(s, comments) {
       scoreRow.append(scoreInput, btn('Оноо хадгалах', null, () => saveScore(s, scoreInput)));
       card.append(scoreRow);
     } else {
-      card.append(el('p', 'meta', 'Хугацаа дуусаагүй (' + s.due_date + '). Оноог хугацаа дууссаны дараа өгнө'));
+      card.append(el('p', 'note', 'Хугацаа дуусаагүй (' + s.due_date + '). Оноог хугацаа дууссаны дараа өгнө'));
     }
     const commentRow = el('div', 'inline');
     const ta = el('textarea');
@@ -175,6 +207,62 @@ function renderCard(s, comments) {
     card.append(commentRow);
   }
   return card;
+}
+
+// ===== Ангиллын табууд =====
+let activeTab = 'all';
+let lastSubs = [];
+let commentsById = new Map();
+let tabsEl = null;
+
+function hasComments(s) { return (commentsById.get(s.id) || []).length > 0; }
+
+// Таб бүр: [түлхүүр, нэр, шүүх нөхцөл]
+function tabDefs() {
+  if (Auth.hasRole('student')) {
+    return [
+      ['all', 'Бүгд', () => true],
+      ['wait', 'Оноо хүлээж байна', (s) => s.score === null],
+      ['scored', 'Оноо авсан', (s) => s.score !== null],
+      ['commented', 'Сэтгэгдэлтэй', hasComments],
+      ['late', 'Хугацаа дууссан', (s) => Boolean(s.closed)]
+    ];
+  }
+  return [
+    ['all', 'Бүгд', () => true],
+    ['unscored', 'Оноо өгөөгүй', (s) => s.score === null],
+    ['scored', 'Оноо өгсөн', (s) => s.score !== null],
+    ['commented', 'Сэтгэгдэлтэй', hasComments],
+    ['nocomment', 'Сэтгэгдэлгүй', (s) => !hasComments(s)],
+    ['late', 'Хугацаа дууссан', (s) => Boolean(s.closed)],
+    ['open', 'Хугацаа дуусаагүй', (s) => !s.closed]
+  ];
+}
+
+// Табуудыг зурж, сонгосон ангиллын илгээлтүүдийг харуулна
+function renderList() {
+  const defs = tabDefs();
+  if (!defs.some((d) => d[0] === activeTab)) activeTab = 'all';
+
+  if (!tabsEl) {
+    tabsEl = el('div', 'filter-tabs');
+    listEl.before(tabsEl);
+  }
+  tabsEl.replaceChildren();
+  for (const [key, label, test] of defs) {
+    const b = el('button', 'filter-tab' + (key === activeTab ? ' active' : ''));
+    b.type = 'button';
+    b.append(label, el('span', 'count', String(lastSubs.filter(test).length)));
+    b.addEventListener('click', () => { activeTab = key; renderList(); });
+    tabsEl.append(b);
+  }
+
+  const shown = lastSubs.filter(defs.find((d) => d[0] === activeTab)[2]);
+  listEl.replaceChildren();
+  for (const s of shown) listEl.append(renderCard(s, commentsById.get(s.id) || []));
+  if (shown.length === 0 && lastSubs.length > 0) {
+    listEl.append(el('p', 'meta empty-note', 'Энэ ангилалд илгээлт алга'));
+  }
 }
 
 // Жагсаалтыг ачаалж, төлөвийг харуулна
@@ -196,7 +284,9 @@ async function load() {
       if (!byId.has(c.submission_id)) byId.set(c.submission_id, []);
       byId.get(c.submission_id).push(c);
     }
-    for (const s of subs) listEl.append(renderCard(s, byId.get(s.id) || []));
+    commentsById = byId;
+    lastSubs = subs;
+    renderList();
     setStatus(subs.length === 0 ? 'Мэдээлэл олдсонгүй' : '');
   } catch (err) {
     setStatus('Мэдээлэл ачаалж чадсангүй. (' + err.message + ')', true);

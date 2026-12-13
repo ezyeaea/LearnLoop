@@ -58,6 +58,11 @@ function renderSubmission(comments) {
   subEl.hidden = !mySub;
   if (!mySub) return;
   subEl.append(el('h2', null, 'Миний илгээлт'));
+  subEl.append(badgeRow([
+    mySub.score === null ? ['Оноо хүлээж байна', 'warn'] : ['Оноо авсан', 'ok'],
+    comments.length > 0 ? ['Сэтгэгдэлтэй', 'info'] : ['Сэтгэгдэлгүй', ''],
+    isClosed() ? ['Хугацаа дууссан', 'danger'] : ['Хугацаа дуусаагүй', 'info']
+  ]));
   subEl.append(el('p', 'meta', 'Илгээсэн: ' + mySub.submitted_at));
   if (mySub.content) subEl.append(el('p', 'content', mySub.content));
   if (mySub.file_path) subEl.append(fileLink(mySub.file_path, 'Миний файл'));

@@ -31,6 +31,7 @@ const MAX_FILE = 5 * 1024 * 1024;
 let courses = [];
 let myTeacherId = null;
 let mySubmitted = new Set();
+let mySubs = new Map();
 
 function setStatus(text, isError = false) {
   statusEl.textContent = text;
@@ -91,105 +92,171 @@ function fetchAssignments() {
 
 function today() { return new Date().toLocaleDateString('en-CA'); }
 
-function render(items) {
-  listEl.replaceChildren();
+// Нэг мөр: "Нэр: утга" хэлбэрийн жижиг мэдээлэл
+function fact(label, value, isLate = false) {
+  const f = document.createElement('span');
+  f.className = 'fact' + (isLate ? ' late' : '');
+  const l = document.createElement('span');
+  l.className = 'fact-label';
+  l.textContent = label;
+  const v = document.createElement('strong');
+  v.textContent = value;
+  f.append(l, v);
+  return f;
+}
 
+function drawCards(items) {
+  listEl.replaceChildren();
+  const isStudent = Auth.hasRole('student');
   for (const a of items) {
     const card = document.createElement('div');
     card.className = 'card';
-
     const late = a.due_date < today();
-    const closedForStudent = Auth.hasRole('student') && late;
+    const sub = isStudent ? mySubs.get(a.id) : null;
 
+    // Картын зүүн захын өнгө
+    card.classList.add(isStudent
+      ? (sub ? (sub.score !== null ? 'state-ok' : 'state-warn') : (late ? 'state-danger' : 'state-info'))
+      : (late ? 'state-danger' : 'state-info'));
+
+    // 1. Гарчиг, хичээл
     const title = document.createElement('h3');
     const titleLink = document.createElement('a');
     titleLink.href = 'lesson.html?id=' + a.id;
     titleLink.textContent = a.title;
     titleLink.className = 'card-link';
     title.append(titleLink);
-
     const course = document.createElement('p');
+    course.className = 'meta';
     course.textContent = a.course + ' · ' + a.week + '-р долоо хоног';
+    card.append(title, course);
 
-    const due = document.createElement('p');
-    due.textContent = (late ? 'Хугацаа дууссан: ' : 'Дуусах хугацаа: ') + a.due_date;
-    if (late) due.className = 'overdue';
-
-    const max = document.createElement('p');
-    max.className = 'meta';
-    max.textContent = 'Нийт авах оноо: ' + a.max_score;
-
-    card.append(title, course, due, max);
-
-    if (a.start_date) {
-      const start = document.createElement('p');
-      start.className = 'meta';
-      start.textContent = 'Эхлэх хугацаа: ' + a.start_date;
-      card.append(start);
+    // 2. Төлөв: хугацаа ба (оюутанд) илгээсэн эсэх нэг мөрөнд
+    const tags = [late ? ['Хугацаа дууссан', 'danger'] : ['Хугацаа дуусаагүй', 'info']];
+    if (isStudent) {
+      if (!sub) tags.push(['Илгээгээгүй', late ? 'danger' : 'warn']);
+      else if (sub.score === null) tags.push(['Илгээсэн · оноо хүлээж байна', 'warn']);
+      else tags.push(['Оноо авсан: ' + sub.score + ' / ' + a.max_score, 'ok']);
     }
+    card.append(badgeRow(tags));
 
+    // 3. Хугацаа, оноо: тусдаа мөрүүдэд
+    const facts = document.createElement('div');
+    facts.className = 'facts';
+    facts.append(fact(late ? 'Хугацаа дууссан' : 'Дуусах хугацаа', a.due_date, late));
+    facts.append(fact('Нийт авах оноо', a.max_score));
+    if (a.start_date) facts.append(fact('Эхлэх хугацаа', a.start_date));
+    card.append(facts);
+
+    // 4. Тайлбар: тусдаа хайрцагт
     if (a.description) {
-      const desc = document.createElement('p');
-      desc.className = 'content';
-      desc.textContent = a.description;
-      card.append(desc);
+      const box = document.createElement('div');
+      box.className = 'desc-box';
+      const text = document.createElement('p');
+      text.textContent = a.description;
+      box.append(text);
+      card.append(box);
     }
 
+    // 5. Файл ба холбоосууд
     if (a.file_path) {
       const isPdf = /\.pdf$/i.test(a.file_path);
-      const f = fileLink(a.file_path, isPdf ? 'Даалгаврын PDF харах / татах' : 'Даалгаврын файл татах');
-      card.append(f, document.createElement('br'));
+      card.append(fileLink(a.file_path, isPdf ? 'Даалгаврын PDF харах / татах' : 'Даалгаврын файл татах'));
     }
-
-    if (closedForStudent) {
-      const st = document.createElement('p');
-      st.className = mySubmitted.has(a.id) ? 'score' : 'overdue';
-      st.textContent = mySubmitted.has(a.id) ? 'Илгээсэн' : 'Илгээгээгүй';
-      const viewLink = document.createElement('a');
-      viewLink.href = 'lesson.html?id=' + a.id;
-      viewLink.textContent = 'Дэлгэрэнгүй харах →';
-      viewLink.className = 'link';
-      card.append(st, viewLink);
-    } else if (Auth.hasRole('student')) {
+    if (isStudent) {
       const link = document.createElement('a');
       link.href = 'lesson.html?id=' + a.id;
-      link.textContent = mySubmitted.has(a.id) ? 'Илгээлт харах / засах →' : 'Нээх, илгээх →';
       link.className = 'link';
+      link.textContent = late
+        ? 'Дэлгэрэнгүй харах →'
+        : (mySubmitted.has(a.id) ? 'Илгээлт харах / засах →' : 'Нээх, илгээх →');
       card.append(link);
     } else {
-      const sub = document.createElement('a');
-      sub.href = 'submissions.html?assignment=' + a.id;
-      sub.textContent = 'Илгээлтүүд, оноо өгөх →';
-      sub.className = 'link';
-
+      const subLink = document.createElement('a');
+      subLink.href = 'submissions.html?assignment=' + a.id;
+      subLink.textContent = 'Илгээлтүүд, оноо өгөх →';
+      subLink.className = 'link';
       const qs = document.createElement('a');
       qs.href = 'questions.html?assignment=' + a.id;
       qs.textContent = 'Асуултууд →';
       qs.className = 'link';
-
-      card.append(sub, qs);
+      card.append(subLink, qs);
     }
 
+    // 6. Багш: засах, устгах
     if (canManage(a.course_id)) {
       const row = document.createElement('div');
       row.className = 'row';
-
       const editBtn = document.createElement('button');
       editBtn.type = 'button';
       editBtn.textContent = 'Засах';
       editBtn.addEventListener('click', () => startEdit(a));
-
       const delBtn = document.createElement('button');
       delBtn.type = 'button';
       delBtn.className = 'danger';
       delBtn.textContent = 'Устгах';
       delBtn.addEventListener('click', () => removeAssignment(a, card));
-
       row.append(editBtn, delBtn);
       card.append(row);
     }
-
     listEl.append(card);
+  }
+}
+
+// ===== Ангиллын табууд =====
+let activeTab = 'all';
+let lastItems = [];
+let tabsEl = null;
+
+// Таб бүр: [түлхүүр, нэр, шүүх нөхцөл]
+function tabDefs() {
+  if (Auth.hasRole('student')) {
+    return [
+      ['all', 'Бүгд', () => true],
+      ['todo', 'Илгээгээгүй', (a) => !mySubs.has(a.id)],
+      ['sent', 'Илгээсэн', (a) => mySubs.has(a.id)],
+      ['scored', 'Оноо авсан', (a) => { const s = mySubs.get(a.id); return Boolean(s) && s.score !== null; }],
+      ['late', 'Хугацаа дууссан', (a) => a.due_date < today()]
+    ];
+  }
+  return [
+    ['all', 'Бүгд', () => true],
+    ['open', 'Хугацаа дуусаагүй', (a) => a.due_date >= today()],
+    ['late', 'Хугацаа дууссан', (a) => a.due_date < today()]
+  ];
+}
+
+// Табуудыг зурж, сонгосон ангиллын даалгавруудыг харуулна
+function render(items) {
+  lastItems = items;
+  const defs = tabDefs();
+  if (!defs.some((d) => d[0] === activeTab)) activeTab = 'all';
+
+  if (!tabsEl) {
+    tabsEl = document.createElement('div');
+    tabsEl.className = 'filter-tabs';
+    listEl.before(tabsEl);
+  }
+  tabsEl.replaceChildren();
+  for (const [key, label, test] of defs) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'filter-tab' + (key === activeTab ? ' active' : '');
+    const count = document.createElement('span');
+    count.className = 'count';
+    count.textContent = items.filter(test).length;
+    b.append(label, count);
+    b.addEventListener('click', () => { activeTab = key; render(lastItems); });
+    tabsEl.append(b);
+  }
+
+  const shown = items.filter(defs.find((d) => d[0] === activeTab)[2]);
+  drawCards(shown);
+  if (shown.length === 0 && items.length > 0) {
+    const empty = document.createElement('p');
+    empty.className = 'meta empty-note';
+    empty.textContent = 'Энэ ангилалд даалгавар алга';
+    listEl.append(empty);
   }
 }
 
@@ -207,6 +274,10 @@ async function load() {
     if (Auth.hasRole('student')) {
       const subs = await api('/api/submissions?student=' + Auth.getUser().id);
       mySubmitted = new Set(subs.map((s) => s.assignment_id));
+      mySubs = new Map(subs.map((s) => [s.assignment_id, s]));
+    } else {
+      mySubmitted = new Set();
+      mySubs = new Map();
     }
 
     render(items);

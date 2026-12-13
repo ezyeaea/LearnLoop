@@ -65,8 +65,12 @@ function renderWeeks(mine) {
       }
       if (Auth.hasRole('student')) {
         const s = mine.get(a.id);
-        const mark = !s ? 'Илгээгээгүй' : s.score === null ? 'Оноо хүлээж байна' : 'Авсан: ' + s.score + ' / ' + a.max_score;
-        row.append(el('span', s && s.score !== null ? 'score' : 'meta', mark));
+        const late = a.due_date < new Date().toLocaleDateString('en-CA');
+        row.append(!s
+          ? badge(late ? 'Илгээгээгүй · хугацаа дууссан' : 'Илгээгээгүй', late ? 'danger' : 'warn')
+          : s.score === null
+            ? badge('Оноо хүлээж байна', 'warn')
+            : badge('Авсан: ' + s.score + ' / ' + a.max_score, 'ok'));
       }
       d.append(row);
     }
